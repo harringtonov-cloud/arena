@@ -1,0 +1,147 @@
+'use strict';
+/* Сервер Арены: главный по игре. Логика боя берётся из public/index.html (между маркерами SIM-START/SIM-END),
+   поэтому клиент и сервер всегда считают бой одинаково. */
+const express = require('express'), http = require('http'), fs = require('fs'), path = require('path');
+const { WebSocketServer } = require('ws');
+const PUB = path.join(__dirname, 'public'), PORT = process.env.PORT || 3000;
+const HTML = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8');
+const mm = /\/\*SIM-START\*\/([\s\S]*?)\/\*SIM-END\*\//.exec(HTML);
+if (!mm) throw new Error('В index.html нет маркеров SIM-START/SIM-END');
+const SRC = mm[1].replace(/G\.tx\.push\(/g, 'txp(').replace(/'Ваша команда'/g, "'Синие'").replace(/'Враги'/g, "'Красные'")
+  .replace('if (u === G.P) playerAct(u); else ai(u);', 'if (u.human) playerAct(u); else ai(u);');
+const mkSim = new Function('rand', 'store', SRC + `
+  var EV = [], NID = 0, TPS = 60;
+  function txp(o) { EV.push(Object.assign({ a: 'tx' }, o)); }
+  function fx(o) { EV.push(Object.assign({ a: 'fx' }, o)); }
+  function feed(t) { EV.push({ a: 'feed', t: t }); }
+  function playerAct(u) {
+    var i = u.inp, vx = i.y, vy = -i.x, m = Math.hypot(vx, vy);
+    if (m > 0.08) u.fv = { x: vx / m, y: vy / m };
+    if (m > 1) { vx /= m; vy /= m; }
+    var s = spd(u); u.x = clamp(u.x + vx * s, 12, WW - 12); u.y = clamp(u.y + vy * s, 12, WH - 12);
+    if (i.a && u.cdt <= 0) { var t = nearest(u, u.rng); if (t) { u.fv = norm(t.x - u.x, t.y - u.y); attack(u, t); } }
+  }
+  function initRoom(slots) {
+    init(slots[0].key);
+    G.u = G.u.filter(function (o) { return o.k !== 'h'; });
+    var cnt = [0, 0], LN = [LANES[1], LANES[0], LANES[2]];
+    G.hero = slots.map(function (s) {
+      var u = mkHero(s.team, s.key, LN[cnt[s.team]++]);
+      u.human = !!s.pid; u.pid = s.pid; u.pn = s.name || ''; u.inp = { x: 0, y: 0, a: 0 }; u.hcd = 0; return u;
+    });
+    G.u = G.u.concat(G.hero); G.P = null; G.live = true; assign();
+  }
+  function assign() { G.u.forEach(function (o) { if (!o.i) o.i = ++NID; }); }
+  function healU(u) { if (!u.dead && !(u.hcd > 0)) { u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.25); u.hcd = 1800; fx({ k: 'ring', x: u.x, y: u.y, r: 30, life: 18, c: '#2e9e6b' }); } }
+  function step() {
+    if (G.over) return;
+    G.t++;
+    G.open = [towersAlive(0) <= 3, towersAlive(1) <= 3];
+    if (G.t % 60 === 0) G.hero.forEach(function (h) { h.gold += 2; });
+    if (G.t % 600 === 30) spawnWave();
+    if (G.t === BOSSP.turtle.at) spawnBoss('turtle'); if (G.t === BOSSP.lord.at) spawnBoss('lord');
+    G.resp = G.resp.filter(function (r) { if (G.t >= r.t) { if (r.boss) spawnBoss(r.boss); else spawnCamp(r.c); return false; } return true; });
+    G.hero.forEach(function (h) { if (h.hcd > 0) h.hcd--; });
+    G.u.forEach(function (o) { if (o.atkt > 0) o.atkt--; if (o.hit > 0) o.hit--; });
+    G.u.slice().forEach(act);
+    G.u = G.u.filter(function (o) { return !o.gone; });
+    assign();
+  }
+  function snap() {
+    var u = G.u.map(function (o) {
+      var d = { i: o.i, k: o.k, team: o.team, x: +o.x.toFixed(1), y: +o.y.toFixed(1), hp: Math.round(o.hp), mhp: o.mhp, r: o.r };
+      if (o.atkt > 0) d.a = 1; if (o.hit > 0) d.ht = 1; if (o.slow > 0) d.slow = 1;
+      if (o.k === 'h') Object.assign(d, { key: o.key, n: o.n, pn: o.pn, lvl: o.lvl, xp: Math.round(o.xp), buff: o.buff, dead: o.dead, rs: o.rs, kills: o.kills, deaths: o.deaths, gold: Math.floor(o.gold), cds: o.cds, hcd: o.hcd || 0, it: o.items, bossK: o.bossK || 0 });
+      else if (o.k === 'm') { if (o.lord) d.lord = 1; }
+      else if (o.k === 'tw') { d.cdt = o.cdt; d.cd = o.cd; }
+      else if (o.k === 'n') d.c = { x: o.c.x, y: o.c.y, b: o.c.b, boss: o.c.boss };
+      return d;
+    });
+    var ev = EV; EV = [];
+    return { t: 's', T: G.t, tk: G.tk, twk: G.twk, open: G.open, o: G.over, u: u, ev: ev };
+  }
+  return { initRoom: initRoom, step: step, snap: snap, healU: healU, G: function () { return G; }, castSkill: castSkill, buy: buy, ITEMS: ITEMS, HEROES: HEROES };
+`);
+const noStore = { get: (k, d) => d, set() {} }, rnd = n => Math.floor(Math.random() * n);
+const KEYS = Object.keys(mkSim(rnd, noStore).HEROES);
+
+const rooms = new Map();
+const AL = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const newCode = () => { let c; do { c = Array.from({ length: 4 }, () => AL[rnd(AL.length)]).join(''); } while (rooms.has(c)); return c; };
+const send = (ws, o) => { try { if (ws.readyState === 1) ws.send(JSON.stringify(o)); } catch (e) {} };
+const humans = (R, t) => R.players.filter(p => p.team === t).length;
+let PID = 0;
+
+function roomInfo(R) {
+  R.players.forEach(p => send(p.ws, { t: 'room', code: R.code, you: p.id, players: R.players.map(q => ({ id: q.id, name: q.name, hero: q.hero, team: q.team, host: q === R.host })) }));
+}
+function addPlayer(R, ws, m) {
+  const p = { id: ++PID, ws, name: String(m.name || 'Игрок').replace(/[<>&"']/g, '').slice(0, 14) || 'Игрок', hero: KEYS.includes(m.hero) ? m.hero : KEYS[0], team: humans(R, 0) <= humans(R, 1) ? 0 : 1 };
+  R.players.push(p); ws.P = p; ws.R = R; if (!R.host) R.host = p; return p;
+}
+function startRoom(R) {
+  R.started = true;
+  const used = new Set(R.players.map(p => p.hero)), slots = [];
+  for (let t = 0; t < 2; t++) {
+    R.players.filter(p => p.team === t).slice(0, 3).forEach(p => slots.push({ team: t, key: p.hero, pid: p.id, name: p.name }));
+    while (slots.filter(s => s.team === t).length < 3) {
+      const free = KEYS.filter(k => !used.has(k)), k = free[rnd(free.length)]; used.add(k); slots.push({ team: t, key: k });
+    }
+  }
+  const S = R.sim = mkSim(rnd, noStore); S.initRoom(slots);
+  R.players.forEach(p => { const u = S.G().hero.find(x => x.pid === p.id); if (u) send(p.ws, { t: 'start', me: u.i, team: p.team }); });
+  let last = Date.now(), acc = 0, n = 0; const DT = 1000 / 60;
+  R.timer = setInterval(() => {
+    const now = Date.now(); acc = Math.min(acc + now - last, 250); last = now;
+    while (acc >= DT) {
+      acc -= DT; S.step(); n++;
+      if (n % 3 === 0 || S.G().over) { const m = JSON.stringify(S.snap()); R.players.forEach(p => { try { if (p.ws.readyState === 1) p.ws.send(m); } catch (e) {} }); }
+      if (S.G().over) { clearInterval(R.timer); setTimeout(() => rooms.delete(R.code), 60000); break; }
+    }
+  }, 10);
+}
+function drop(ws) {
+  const R = ws.R, p = ws.P; if (!R || !p) return;
+  R.players = R.players.filter(q => q !== p); ws.R = ws.P = null;
+  if (R.started) { const u = R.sim.G().hero.find(x => x.pid === p.id); if (u) u.human = false; }
+  if (!R.players.length) { clearInterval(R.timer); rooms.delete(R.code); return; }
+  if (R.host === p) R.host = R.players[0];
+  if (!R.started) roomInfo(R);
+}
+
+const app = express();
+const page = (req, res) => res.type('html').send(HTML.replace('<head>', '<head><meta name="arena-server" content="1">'));
+app.get('/health', (req, res) => res.json({ ok: true, game: 'arena', rooms: rooms.size }));
+app.get('/', page); app.get('/index.html', page);
+app.use(express.static(PUB, { index: false }));
+const server = http.createServer(app), wss = new WebSocketServer({ server, path: '/ws' });
+wss.on('connection', ws => {
+  ws.alive = true; ws.on('pong', () => { ws.alive = true; });
+  ws.on('message', raw => {
+    let m; try { m = JSON.parse(raw); } catch (e) { return; }
+    if (!m || typeof m.t !== 'string') return;
+    let R = ws.R;
+    if (m.t === 'create' && !R) { R = { code: newCode(), players: [], host: null, started: false }; rooms.set(R.code, R); addPlayer(R, ws, m); roomInfo(R); }
+    else if (m.t === 'join' && !R) {
+      const J = rooms.get(String(m.code || '').toUpperCase());
+      if (!J) return send(ws, { t: 'err', m: 'Комната не найдена' });
+      if (J.started) return send(ws, { t: 'err', m: 'Бой уже идёт' });
+      if (J.players.length >= 6) return send(ws, { t: 'err', m: 'Комната полна' });
+      addPlayer(J, ws, m); roomInfo(J);
+    } else if (!R) return;
+    else if (!R.started) {
+      if (m.t === 'hero' && KEYS.includes(m.hero)) { ws.P.hero = m.hero; roomInfo(R); }
+      else if (m.t === 'team' && (m.team === 0 || m.team === 1) && humans(R, m.team) < 3) { ws.P.team = m.team; roomInfo(R); }
+      else if (m.t === 'start' && R.host === ws.P) startRoom(R);
+    } else {
+      const S = R.sim, u = S.G().hero.find(x => x.pid === ws.P.id); if (!u || S.G().over) return;
+      if (m.t === 'in') { const c = v => Math.max(-1.5, Math.min(1.5, +v || 0)); u.inp = { x: c(m.x), y: c(m.y), a: m.a ? 1 : 0 }; }
+      else if (!u.dead && m.t === 'skill' && m.i >= 0 && m.i < 3) S.castSkill(u, m.i | 0);
+      else if (m.t === 'heal') S.healU(u);
+      else if (m.t === 'buy') { const it = S.ITEMS.find(x => x.id === m.id); if (it) S.buy(u, it); }
+    }
+  });
+  ws.on('close', () => drop(ws)); ws.on('error', () => {});
+});
+setInterval(() => wss.clients.forEach(ws => { if (!ws.alive) return ws.terminate(); ws.alive = false; try { ws.ping(); } catch (e) {} }), 25000);
+server.listen(PORT, () => console.log('Арена: порт ' + PORT));
