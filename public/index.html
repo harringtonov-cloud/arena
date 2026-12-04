@@ -37,6 +37,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
   #phone { height: min(860px, calc(100% - 32px)); border-radius: 38px; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0,0,0,.5); }
 }
 
+#phone[data-pc] { max-width: none; width: 100%; height: 100%; border-radius: 0; border: 0; box-shadow: none; }
 #wall { position: absolute; inset: 0; z-index: -1; }
 #status { position: absolute; inset: 0 0 auto 0; height: 32px; z-index: 30; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 13px; font-weight: 500; color: var(--bar-fg); cursor: pointer; }
 #status .sr { display: flex; align-items: center; gap: 6px; }
@@ -1975,7 +1976,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       if (b.k === 'h') {
         b.dead = true; b.hp = 0; b.rs = 180; b.deaths++;
         if (a.team < 2) G.tk[a.team]++;
-        if (a.k === 'h') { a.kills++; a.gold += 200; }
+        if (a.k === 'h') { a.kills++; a.gold += 200; a.hp = a.mhp; fx({ k: 'ring', x: a.x, y: a.y, r: 30, life: 18, c: '#2e9e6b' }); }
         G.hero.forEach(function (h) { if (h.team === a.team && !h.dead && D(h, b) <= 320) giveXp(h, 60); });
         feed((a.n || (a.k === 'tw' ? 'Башня' : a.k === 'n' ? 'Монстр' : 'Миньон')) + ' победил: ' + b.n);
       } else {
@@ -1990,7 +1991,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function hitAmt(a, b, amt) {
       if (b.gone || b.dead) return;
       if (b.k === 'base' && !G.open[b.team]) return;
-      b.hp -= amt; b.hit = 4; if (b.k !== 'm' || Math.random() < .5) fx({ k: 'spark', x: b.x, y: b.y, life: 6 });
+      var dealt = Math.min(amt, b.hp); b.hp -= amt; b.hit = 4; if (b.k !== 'm' || Math.random() < .5) fx({ k: 'spark', x: b.x, y: b.y, life: 6 });
+      if (b.k === 'n' && a.k === 'h' && dealt > 0) a.hp = Math.min(a.mhp, a.hp + dealt);
       if (a.vamp) a.hp = Math.min(a.mhp, a.hp + amt * a.vamp);
       if (b.k === 'h') G.tx.push({ x: b.x, y: b.y - 18, t: String(Math.round(amt)), life: 30, c: b.team ? '#ffd0cc' : '#cfe5ff' });
       if (b.hp <= 0) die(b, a);
@@ -2591,7 +2593,17 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       jx = p.x / max; jy = p.y / max; knob.style.transform = 'translate(' + p.x + 'px,' + p.y + 'px)';
     }
     function jend() { joyOn = false; jx = 0; jy = 0; if (knob) knob.style.transform = ''; }
-    function kd(e) { if (el.hidden) return; keys[e.key.length === 1 ? e.key.toLowerCase() : e.key] = true; if (e.key.indexOf('Arrow') === 0 || e.key === ' ') e.preventDefault(); }
+    function doSkill(i) { if (G && G.live && !G.paused && !G.over) { if (G.net) netSend({ t: 'skill', i: i }); else castSkill(G.P, i); } }
+    function doHealKey() { if (G && G.live && !G.paused && !G.over) { if (G.net) netSend({ t: 'heal' }); else doHeal(); } }
+    function kd(e) {
+      if (el.hidden) return;
+      var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      keys[k] = true; if (e.key.indexOf('Arrow') === 0 || e.key === ' ') e.preventDefault();
+      if (!e.repeat && G && G.live) {
+        if (k === '1' || k === 'j') doSkill(0); else if (k === '2' || k === 'k') doSkill(1); else if (k === '3' || k === 'l') doSkill(2);
+        else if (k === 'f' || k === 'h') doHealKey(); else if (k === 'b') { if (ov && ov.style.display === 'flex') closeOv(); else openShop(); }
+      }
+    }
     function ku(e) { keys[e.key.length === 1 ? e.key.toLowerCase() : e.key] = false; }
     document.addEventListener('keydown', kd); document.addEventListener('keyup', ku);
 
@@ -2619,6 +2631,16 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
           h('span', { style: 'font-size:12px;color:var(--os-sub)' }, 'Умения: ' + C.sk.map(function (q) { return q.nm; }).join(', ')),
           h('span', { style: 'font-size:12px;color:var(--os-sub)' }, 'HP ' + C.hp + ' · Урон ' + C.dmg + ' · Дальность ' + C.rng),
           act));
+    }
+    function setPc(v) { store.set('pc', v ? 1 : 0); if (v) phone.setAttribute('data-pc', ''); else phone.removeAttribute('data-pc'); }
+    var pcSaved = store.get('pc', null);
+    if (pcSaved === 1 || (pcSaved === null && window.innerWidth >= 900 && window.matchMedia && matchMedia('(pointer:fine)').matches)) phone.setAttribute('data-pc', '');
+    function pcCard() {
+      var on = phone.hasAttribute('data-pc');
+      return h('div', { class: 'card stack', style: 'margin-bottom:12px' },
+        h('b', {}, '🖥 Версия для ПК: ' + (on ? 'включена' : 'выключена')),
+        h('span', { style: 'color:var(--os-sub);font-size:13px' }, 'Окно на весь экран. WASD или стрелки — движение, пробел или зажатая мышь — атака, 1 / 2 / 3 — умения, F — лечение, B — лавка.'),
+        h('button', { class: 'btn', onclick: function () { setPc(!on); pickView(); } }, on ? 'Выключить' : 'Включить'));
     }
     function loginView(msg) {
       el.style.overflow = 'auto';
@@ -2653,6 +2675,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         AUTH ? h('div', { class: 'card', style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px' }, h('b', {}, '👤 ' + AUTH.name), h('button', { class: 'btn', style: 'height:34px;padding:0 12px', onclick: logout }, 'Выйти из аккаунта')) : null,
         h('div', { class: 'card', style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px' }, h('b', {}, '💎 Кристаллы: ' + SV.cry), h('span', { style: 'color:var(--os-sub);font-size:13px' }, 'Героев: ' + SV.own.length + ' из ' + Object.keys(HEROES).length + ' · Побед: ' + SV.wins + '/' + SV.games)),
         h('p', { class: 'note-p', style: 'margin:0 0 12px' }, 'Бой 3 на 3 в горизонтальном режиме. Кристаллы дают за победу, убийства, башни и боссов. Откройте новых героев!'),
+        pcCard(),
         h('div', { class: 'card stack', style: 'margin-bottom:12px' }, h('b', {}, 'Онлайн 3 на 3'),
           NET.ok ? h('button', { class: 'btn primary', onclick: function () { onlineView(); } }, 'Создать комнату / Войти по коду') : h('span', { style: 'color:var(--os-sub);font-size:13px' }, 'Онлайн работает только в версии на Render. Здесь — бой против ботов.')),
         h('div', { class: 'stack' }, Object.keys(HEROES).map(heroCard)),
@@ -2663,11 +2686,13 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       el.style.overflow = 'hidden';
       var cw = el.clientWidth || 360, chh = el.clientHeight || 620;
       rot = chh > cw; VW = rot ? chh : cw; VH = rot ? cw : chh;
-      ZOOM = clamp(VH / 380, 0.85, 1.5); DPR = Math.min(2, window.devicePixelRatio || 1);
+      ZOOM = clamp(VH / 380, 0.85, phone.hasAttribute('data-pc') ? 2.4 : 1.5); DPR = Math.min(2, window.devicePixelRatio || 1);
       C0 = { card: cssv('--os-card'), line: cssv('--os-line') };
       if (!BG) BG = makeBG();
       cv = h('canvas', { width: Math.round(VW * DPR), height: Math.round(VH * DPR), style: 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none' });
       g = cv.getContext('2d');
+      cv.addEventListener('pointerdown', function (e) { if (e.pointerType === 'mouse') atkHeld = true; });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (n) { cv.addEventListener(n, function (e) { if (e.pointerType === 'mouse') atkHeld = false; }); });
       if (net) netInit(); else { init(k); feed('Разрушайте башни: вражеская база справа'); if (SV.games < 3) { feed('Умения открываются на уровнях 1, 2 и 4'); feed('Лавка вверху справа: покупайте предметы за золото'); feed('Джойстик слева, Атака справа'); } }
       knob = h('div', { style: 'position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:rgba(255,255,255,.8);box-shadow:0 2px 6px rgba(0,0,0,.4);pointer-events:none' });
       joy = h('div', { 'aria-label': 'Джойстик', style: 'position:absolute;left:18px;bottom:16px;width:120px;height:120px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(18,24,34,.42);touch-action:none' }, knob);
