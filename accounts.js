@@ -22,7 +22,7 @@ module.exports = function (cfg) {
       try { fs.mkdirSync(path.dirname(FILE), { recursive: true }); const o = {}; cache.forEach((v, k) => { o[k] = v; }); fs.writeFileSync(FILE, JSON.stringify(o)); } catch (e) {}
     }, 300);
   }
-  const H = () => ({ apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' });
+  const H = () => { const h = { apikey: SB_KEY, 'Content-Type': 'application/json' }; if (!SB_KEY.startsWith('sb_')) h.Authorization = 'Bearer ' + SB_KEY; return h; }; /* новые ключи sb_secret_… идут только в apikey */
   async function sbGet(key) {
     const r = await fetch(SB_URL + '/rest/v1/accounts?name=eq.' + encodeURIComponent(key) + '&select=data', { headers: H() });
     if (!r.ok) throw new Error('db get ' + r.status);
