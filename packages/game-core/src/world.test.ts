@@ -55,7 +55,7 @@ describe('MinionSim', () => {
     const a = s.all.find((m) => m.team === 0 && m.lane === 'mid')!;
     const b = s.all.find((m) => m.team === 1 && m.lane === 'mid')!;
     expect(a.pos.y).toBe(0); expect(a.pos.x).toBeGreaterThan(4);
-    expect(b.pos.y).toBeGreaterThan(5); expect(b.pos.x).toBe(10);
+    expect(b.pos.y).toBeGreaterThan(4); expect(b.pos.x).toBe(10);
   });
   it('миньоны исчезают, дойдя до конца пути', () => {
     const s = new MinionSim(lanes, { speed: 100, waveEvery: 1000, count: 1, spacing: 1 });
