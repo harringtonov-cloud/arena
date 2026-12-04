@@ -1,0 +1,55 @@
+import type { Vec2 } from './types';
+import { MAP_SIZE } from './constants';
+
+/** Команды, которые клиент вправе отправлять серверу. Итог (позиция, урон, золото) считает только сервер. */
+export type ClientCommand =
+  | { type: 'move'; seq: number; target: Vec2 }
+  | { type: 'stop'; seq: number }
+  | { type: 'attack'; seq: number; targetId: number }
+  | { type: 'cast'; seq: number; slot: 0 | 1 | 2 | 3; target?: Vec2; targetId?: number };
+
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isInt = (v: unknown, min: number, max: number): v is number => isNum(v) && Number.isInteger(v) && v >= min && v <= max;
+
+function parseVec(v: unknown): Vec2 | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const { x, y } = v as Record<string, unknown>;
+  if (!isNum(x) || !isNum(y)) return null;
+  if (x < 0 || y < 0 || x > MAP_SIZE.width || y > MAP_SIZE.height) return null;
+  return { x, y };
+}
+
+/** Проверяет произвольные данные из сети. Возвращает команду или null, если данные недопустимы. */
+export function parseClientCommand(raw: unknown): ClientCommand | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const m = raw as Record<string, unknown>;
+  if (!isInt(m.seq, 0, 2_147_483_647)) return null;
+  const seq = m.seq;
+  switch (m.type) {
+    case 'move': {
+      const target = parseVec(m.target);
+      return target ? { type: 'move', seq, target } : null;
+    }
+    case 'stop':
+      return { type: 'stop', seq };
+    case 'attack':
+      return isInt(m.targetId, 0, 1_000_000) ? { type: 'attack', seq, targetId: m.targetId } : null;
+    case 'cast': {
+      if (!isInt(m.slot, 0, 3)) return null;
+      const slot = m.slot as 0 | 1 | 2 | 3;
+      const cmd: ClientCommand = { type: 'cast', seq, slot };
+      if (m.target !== undefined) {
+        const t = parseVec(m.target);
+        if (!t) return null;
+        cmd.target = t;
+      }
+      if (m.targetId !== undefined) {
+        if (!isInt(m.targetId, 0, 1_000_000)) return null;
+        cmd.targetId = m.targetId;
+      }
+      return cmd;
+    }
+    default:
+      return null;
+  }
+}

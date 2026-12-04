@@ -1,0 +1,22 @@
+{
+  "name": "arena-legends",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": ["apps/*", "packages/*"],
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "build": "npm run build -w @legends/web",
+    "dev:web": "npm run dev -w @legends/web",
+    "dev:server": "npm run dev -w @legends/game-server",
+    "dev:api": "npm run dev -w @legends/api",
+    "check": "npm run typecheck && npm run test && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
