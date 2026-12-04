@@ -3,7 +3,7 @@
    поэтому клиент и сервер всегда считают бой одинаково. */
 const express = require('express'), http = require('http'), fs = require('fs'), path = require('path');
 const { WebSocketServer } = require('ws');
-const PUB = path.join(__dirname, 'public'), PORT = process.env.PORT || 3000;
+const PUB = fs.existsSync(path.join(__dirname, 'public', 'index.html')) ? path.join(__dirname, 'public') : __dirname, PORT = process.env.PORT || 3000;
 const HTML = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8');
 const mm = /\/\*SIM-START\*\/([\s\S]*?)\/\*SIM-END\*\//.exec(HTML);
 if (!mm) throw new Error('В index.html нет маркеров SIM-START/SIM-END');
@@ -113,7 +113,7 @@ const app = express();
 const page = (req, res) => res.type('html').send(HTML.replace('<head>', '<head><meta name="arena-server" content="1">'));
 app.get('/health', (req, res) => res.json({ ok: true, game: 'arena', rooms: rooms.size }));
 app.get('/', page); app.get('/index.html', page);
-app.use(express.static(PUB, { index: false }));
+if (PUB !== __dirname) app.use(express.static(PUB, { index: false }));
 const server = http.createServer(app), wss = new WebSocketServer({ server, path: '/ws' });
 wss.on('connection', ws => {
   ws.alive = true; ws.on('pong', () => { ws.alive = true; });
