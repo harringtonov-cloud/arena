@@ -2682,6 +2682,20 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         h('button', { class: 'btn', style: 'margin-top:12px', onclick: function () { goHome(); } }, 'Выйти')));
     }
 
+    function boxStyle(cw) { return rot ? 'position:absolute;left:0;top:0;width:' + VW + 'px;height:' + VH + 'px;transform-origin:0 0;transform:translateX(' + cw + 'px) rotate(90deg);overflow:hidden;background:#000' : 'position:absolute;inset:0;overflow:hidden;background:#000'; }
+    /* поворот телефона или смена размера окна во время боя: пересчитать раскладку, не сбрасывая игру */
+    function relayout() {
+      if (!G || !G.live || !box || !cv || el.hidden) return;
+      var cw = el.clientWidth, chh = el.clientHeight; if (!cw || !chh) return;
+      rot = chh > cw; VW = rot ? chh : cw; VH = rot ? cw : chh;
+      ZOOM = clamp(VH / 380, 0.85, phone.hasAttribute('data-pc') ? 2.4 : 1.5); DPR = Math.min(2, window.devicePixelRatio || 1);
+      cv.width = Math.round(VW * DPR); cv.height = Math.round(VH * DPR);
+      box.style.cssText = boxStyle(cw);
+      if (!G.net) draw();
+    }
+    var rlT = null;
+    function onResize() { clearTimeout(rlT); rlT = setTimeout(relayout, 120); }
+    window.addEventListener('resize', onResize); window.addEventListener('orientationchange', onResize);
     function start(k, net) {
       el.style.overflow = 'hidden';
       var cw = el.clientWidth || 360, chh = el.clientHeight || 620;
@@ -2710,8 +2724,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       shopB.addEventListener('click', openShop); pauseB.addEventListener('click', openPause);
       ov = h('div', { style: 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.62);padding:12px;box-sizing:border-box;z-index:5' });
       btns = { sk: [s1, s2, s3], heal: heal };
-      var bs = rot ? 'position:absolute;left:0;top:0;width:' + VW + 'px;height:' + VH + 'px;transform-origin:0 0;transform:translateX(' + cw + 'px) rotate(90deg);overflow:hidden;background:#000' : 'position:absolute;inset:0;overflow:hidden;background:#000';
-      box = h('div', { style: bs }, cv, joy, atk, s1, s2, s3, heal, shopB, pauseB, ov);
+      box = h('div', { style: boxStyle(cw) }, cv, joy, atk, s1, s2, s3, heal, shopB, pauseB, ov);
       el.replaceChildren(box);
       G.live = true; if (!net) { draw(); updBtns(); }
     }
@@ -2833,7 +2846,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     }
     var iv = setInterval(loop, 16);
     pickView();
-    return function () { netLeave(); clearInterval(iv); document.removeEventListener('keydown', kd); document.removeEventListener('keyup', ku); };
+    return function () { netLeave(); clearInterval(iv); document.removeEventListener('keydown', kd); document.removeEventListener('keyup', ku); window.removeEventListener('resize', onResize); window.removeEventListener('orientationchange', onResize); };
   }
   function appById(id) { return APPS.find(function (a) { return a.id === id; }); }
 
