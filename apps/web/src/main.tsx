@@ -26,7 +26,7 @@ function App() {
   return (
     <div style={box}>
       <h1 style={{ color: colors.gold, marginTop: 40 }}>ARENA LEGENDS</h1>
-      <p style={{ color: colors.textMuted }}>Фаза 2: 3D-движок (демо без сети). Карта — фаза 3.</p>
+      <p style={{ color: colors.textMuted }}>Фаза 3: карта, управление, миникарта (демо без сети). Бой — фаза 4.</p>
       <button style={btn} onClick={() => go('arena3d')}>3D-демо</button>{' '}
       <button style={btn} onClick={() => go('heroes')}>Герои</button>
     </div>

@@ -48,3 +48,39 @@ describe('quality presets', () => {
     expect(QUALITY_PRESETS.medium.particleLimit).toBeLessThan(QUALITY_PRESETS.high.particleLimit);
   });
 });
+
+import { screenToMapDir } from './coords';
+import { joystickVector, keysToVector } from '../input';
+
+describe('screenToMapDir', () => {
+  it('вверх по экрану — к базе врага (x уменьшается, y растёт по диагонали)', () => {
+    const d = screenToMapDir(0, 1);
+    expect(d.x).toBeCloseTo(-Math.SQRT1_2); expect(d.y).toBeCloseTo(Math.SQRT1_2);
+  });
+  it('вправо по экрану', () => {
+    const d = screenToMapDir(1, 0);
+    expect(d.x).toBeCloseTo(Math.SQRT1_2); expect(d.y).toBeCloseTo(Math.SQRT1_2);
+  });
+  it('длина вектора сохраняется', () => {
+    const d = screenToMapDir(0.6, 0.8);
+    expect(Math.hypot(d.x, d.y)).toBeCloseTo(1);
+  });
+});
+
+describe('input', () => {
+  it('джойстик: мёртвая зона и ограничение длины', () => {
+    expect(joystickVector(2, 2, 60)).toEqual({ x: 0, y: 0 });
+    const v = joystickVector(0, -500, 60);
+    expect(v.x).toBeCloseTo(0); expect(v.y).toBeCloseTo(1);
+  });
+  it('джойстик: палец вверх по экрану = y вверх', () => {
+    expect(joystickVector(0, -30, 60).y).toBeGreaterThan(0);
+    expect(joystickVector(30, 0, 60).x).toBeGreaterThan(0);
+  });
+  it('клавиши: диагональ нормализована, противоположные клавиши гасят друг друга, русская раскладка', () => {
+    const d = keysToVector(new Set(['w', 'd']));
+    expect(Math.hypot(d.x, d.y)).toBeCloseTo(1);
+    expect(keysToVector(new Set(['a', 'd']))).toEqual({ x: 0, y: 0 });
+    expect(keysToVector(new Set(['ц']))).toEqual({ x: 0, y: 1 });
+  });
+});

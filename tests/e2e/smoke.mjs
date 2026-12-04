@@ -17,12 +17,25 @@ try {
   await page.waitForSelector('canvas[data-ready="1"]', { timeout: 30000 });
   const s0 = await page.evaluate(() => window.__legends.stats());
   if (!s0.webgl2) fail('нет WebGL2: ' + JSON.stringify(s0));
-  await page.mouse.click(520, 250); // тап по земле
-  await page.waitForTimeout(1500);
+  // клавиатура: W 1 секунду — герой уходит от базы
+  await page.keyboard.down('w'); await page.waitForTimeout(1000); await page.keyboard.up('w');
   const s1 = await page.evaluate(() => window.__legends.stats());
-  console.log('before', JSON.stringify(s0)); console.log('after', JSON.stringify(s1));
-  if (Math.hypot(s1.hero.x - s0.hero.x, s1.hero.y - s0.hero.y) < 0.5) fail('герой не сдвинулся');
-  await page.screenshot({ path: 'e2e-3d.png' });
+  console.log('before', JSON.stringify({ ...s0, minions: s0.minions.length })); console.log('after W', JSON.stringify({ ...s1, minions: s1.minions.length }));
+  if (Math.hypot(s1.hero.x - s0.hero.x, s1.hero.y - s0.hero.y) < 1) fail('герой не сдвинулся от клавиши W');
+  if (s1.hero.x >= s0.hero.x - 0.5 && s1.hero.y <= s0.hero.y + 0.5) fail('W должен вести вверх по экрану (x уменьшается, y растёт)');
+  if (s1.minions.length < 18) fail('миньоны не появились: ' + s1.minions.length);
+  // тап по земле
+  await page.mouse.click(520, 250); await page.waitForTimeout(1200);
+  const s3 = await page.evaluate(() => window.__legends.stats());
+  if (Math.hypot(s3.hero.x - s1.hero.x, s3.hero.y - s1.hero.y) < 0.5) fail('герой не пошёл на тап');
+  // миникарта: есть и нарисована (не пустая)
+  const mm = await page.evaluate(() => { const c = document.querySelector('[data-testid=minimap]'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const set = new Set(); for (let i = 0; i < d.length; i += 4) set.add(d[i] + ',' + d[i + 1] + ',' + d[i + 2]); return set.size; });
+  if (mm < 4) fail('миникарта пустая: ' + mm);
+  // картинка 3D не пустая: число различных цветов на скриншоте
+  const shot = await page.screenshot({ path: 'e2e-3d.png' });
+  const colorsN = await page.evaluate(async (b64) => { const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode(); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data; const set = new Set(); for (let i = 0; i < d.length; i += 40) set.add((d[i] >> 4) + ',' + (d[i + 1] >> 4) + ',' + (d[i + 2] >> 4)); return set.size; }, shot.toString('base64'));
+  console.log('цветов на кадре:', colorsN, 'миникарта:', mm);
+  if (colorsN < 15) fail('кадр почти пустой: ' + colorsN);
   await page.evaluate(() => window.__legends.setQuality('low'));
   await page.waitForTimeout(300);
   const s2 = await page.evaluate(() => window.__legends.stats());

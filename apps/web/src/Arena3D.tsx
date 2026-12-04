@@ -4,6 +4,10 @@ import { heroById } from '@legends/game-data';
 import { createGameView, type GameView } from './engine/view';
 import { pickInitialQuality, type QualityLevel } from './engine/quality';
 import { useUi } from './store';
+import { Minimap } from './Minimap';
+import { Joystick } from './Joystick';
+import { keysToVector } from './input';
+import { screenToMapDir } from './engine/coords';
 
 declare global { interface Window { __legends?: GameView } }
 
@@ -28,6 +32,23 @@ export function Arena3D() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [heroId]);
 
+  // Клавиатура (ПК): WASD / стрелки; джойстик (телефон) пишет в тот же вход.
+  const joy = useRef({ x: 0, y: 0 });
+  const keys = useRef(new Set<string>());
+  const apply = () => {
+    const k = keysToVector(keys.current);
+    const sv = Math.hypot(k.x, k.y) > 0 ? k : joy.current;
+    view.current?.setMoveDir(screenToMapDir(sv.x, sv.y));
+  };
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => { keys.current.add(e.key.toLowerCase()); apply(); };
+    const up = (e: KeyboardEvent) => { keys.current.delete(e.key.toLowerCase()); apply(); };
+    const blur = () => { keys.current.clear(); apply(); };
+    window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', blur);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); };
+  }, []);
+  const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+
   const tap = (e: React.PointerEvent) => {
     const p = view.current?.pickGround(e.clientX, e.clientY);
     if (p) { view.current?.setHeroTarget(p); view.current?.burst(p); }
@@ -41,8 +62,10 @@ export function Arena3D() {
         <select value={quality} onChange={(e) => { const q = e.target.value as QualityLevel; setQuality(q); view.current?.setQuality(q); }}>
           <option value="low">Низкое</option><option value="medium">Среднее</option><option value="high">Высокое</option>
         </select>
-        <span style={{ color: colors.textMuted }}>Тап по земле — идти</span>
+        <span style={{ color: colors.textMuted }}>{touch ? 'Джойстик или тап' : 'WASD или клик'}</span>
       </div>
+      {touch && <Joystick onChange={(v) => { joy.current = v; apply(); }} />}
+      <Minimap view={() => view.current} onTap={(p) => view.current?.setHeroTarget(p)} />
       {err && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: colors.danger, padding: 24 }}>3D недоступно: {err}</div>}
     </div>
   );
