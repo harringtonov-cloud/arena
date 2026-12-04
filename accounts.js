@@ -1,0 +1,105 @@
+'use strict';
+/* Аккаунты Арены: имя + пароль, прогресс хранится на сервере.
+   Хранилище: Supabase (бесплатно, переменные SUPABASE_URL и SUPABASE_KEY) — данные не пропадают.
+   Если переменных нет — файл data/accounts.json (на бесплатном Render он стирается при перезапуске). */
+const crypto = require('crypto'), fs = require('fs'), path = require('path');
+
+module.exports = function (cfg) {
+  const SB_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, ''), SB_KEY = process.env.SUPABASE_KEY || '';
+  const useSb = !!(SB_URL && SB_KEY);
+  const SECRET = process.env.AUTH_SECRET || SB_KEY || crypto.randomBytes(32).toString('hex');
+  const FILE = path.join(cfg.dir || __dirname, 'data', 'accounts.json');
+  const cache = new Map();           // имя -> аккаунт
+  let fileLoaded = false, saveTimer = null;
+
+  function loadFile() {
+    if (fileLoaded) return; fileLoaded = true;
+    try { const d = JSON.parse(fs.readFileSync(FILE, 'utf8')); Object.keys(d).forEach(k => cache.set(k, d[k])); } catch (e) {}
+  }
+  function flushFile() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      try { fs.mkdirSync(path.dirname(FILE), { recursive: true }); const o = {}; cache.forEach((v, k) => { o[k] = v; }); fs.writeFileSync(FILE, JSON.stringify(o)); } catch (e) {}
+    }, 300);
+  }
+  const H = () => ({ apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' });
+  async function sbGet(key) {
+    const r = await fetch(SB_URL + '/rest/v1/accounts?name=eq.' + encodeURIComponent(key) + '&select=data', { headers: H() });
+    if (!r.ok) throw new Error('db get ' + r.status);
+    const a = await r.json(); return a[0] ? a[0].data : null;
+  }
+  async function sbPut(key, data, createOnly) {
+    const pref = createOnly ? 'resolution=ignore-duplicates,return=representation' : 'resolution=merge-duplicates,return=minimal';
+    const r = await fetch(SB_URL + '/rest/v1/accounts', { method: 'POST', headers: Object.assign(H(), { Prefer: pref }), body: JSON.stringify({ name: key, data: data }) });
+    if (!r.ok) throw new Error('db put ' + r.status);
+    if (createOnly) { const a = await r.json(); return a.length > 0; }
+    return true;
+  }
+  async function get(key) {
+    if (cache.has(key)) return cache.get(key);
+    if (useSb) { const d = await sbGet(key); if (d) cache.set(key, d); return d; }
+    loadFile(); return cache.get(key) || null;
+  }
+  async function put(key, acc) { cache.set(key, acc); if (useSb) await sbPut(key, acc, false); else flushFile(); }
+
+  const cleanName = n => String(n || '').trim().replace(/\s+/g, ' ').replace(/[<>&"'\\\/]/g, '').slice(0, 14);
+  const keyOf = n => cleanName(n).toLowerCase();
+  const hashPw = (pw, salt) => crypto.scryptSync(String(pw), salt, 32).toString('hex');
+  function sign(key) {
+    const exp = Date.now() + 90 * 86400000, body = key + '|' + exp;
+    return Buffer.from(body).toString('base64url') + '.' + crypto.createHmac('sha256', SECRET).update(body).digest('base64url');
+  }
+  function verify(tok) {
+    try {
+      const [b, s] = String(tok || '').split('.'), body = Buffer.from(b, 'base64url').toString();
+      const ok = crypto.createHmac('sha256', SECRET).update(body).digest('base64url');
+      if (s.length !== ok.length || !crypto.timingSafeEqual(Buffer.from(s), Buffer.from(ok))) return null;
+      const i = body.lastIndexOf('|'); if (+body.slice(i + 1) < Date.now()) return null;
+      return body.slice(0, i);
+    } catch (e) { return null; }
+  }
+  const pub = a => ({ cry: a.save.cry, own: a.save.own, games: a.save.games, wins: a.save.wins });
+
+  async function auth(mode, name, pass) {
+    const key = keyOf(name);
+    if (key.length < 3) return { err: 'Имя: от 3 до 14 символов' };
+    if (String(pass || '').length < 4) return { err: 'Пароль: минимум 4 символа' };
+    if (String(pass).length > 64) return { err: 'Пароль слишком длинный' };
+    if (mode === 'reg') {
+      const salt = crypto.randomBytes(16).toString('hex');
+      const acc = { disp: cleanName(name), salt: salt, hash: hashPw(pass, salt), save: { cry: 0, own: ['bront'], games: 0, wins: 0 }, last: 0, created: Date.now() };
+      if (useSb) { if (!(await sbPut(key, acc, true))) return { err: 'Такое имя уже занято' }; cache.set(key, acc); }
+      else { if (await get(key)) return { err: 'Такое имя уже занято' }; await put(key, acc); }
+      return { token: sign(key), name: acc.disp, save: pub(acc) };
+    }
+    const acc = await get(key);
+    if (!acc) return { err: 'Неверное имя или пароль' };
+    const h = hashPw(pass, acc.salt);
+    if (!crypto.timingSafeEqual(Buffer.from(h), Buffer.from(acc.hash))) return { err: 'Неверное имя или пароль' };
+    return { token: sign(key), name: acc.disp, save: pub(acc) };
+  }
+  async function me(tok) { const k = verify(tok); if (!k) return null; const a = await get(k); return a ? { key: k, acc: a } : null; }
+
+  async function buy(tok, hero) {
+    const m = await me(tok); if (!m) return { err: 'auth' };
+    const price = cfg.priceOf(hero); if (price == null) return { err: 'Нет такого героя' };
+    const s = m.acc.save;
+    if (s.own.includes(hero)) return { save: pub(m.acc) };
+    if (s.cry < price) return { err: 'Не хватает кристаллов' };
+    s.cry -= price; s.own.push(hero); await put(m.key, m.acc); return { save: pub(m.acc) };
+  }
+  /* бой с ботами: награду присылает клиент, поэтому есть потолок и пауза между наградами */
+  async function reward(tok, gain, win) {
+    const m = await me(tok); if (!m) return { err: 'auth' };
+    const s = m.acc.save, now = Date.now();
+    if (now - (m.acc.last || 0) < 60000) return { save: pub(m.acc), note: 'Слишком часто' };
+    gain = Math.max(0, Math.min(700, Math.floor(+gain || 0)));
+    s.cry += gain; s.games++; if (win) s.wins++; m.acc.last = now; await put(m.key, m.acc); return { save: pub(m.acc), gain: gain };
+  }
+  /* онлайн-бой: награду считает сервер */
+  async function grant(key, gain, win) {
+    const a = await get(key); if (!a) return null;
+    a.save.cry += gain; a.save.games++; if (win) a.save.wins++; a.last = Date.now(); await put(key, a); return pub(a);
+  }
+  return { auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get };
+};

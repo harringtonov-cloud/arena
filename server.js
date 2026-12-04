@@ -63,7 +63,8 @@ const mkSim = new Function('rand', 'store', SRC + `
   return { initRoom: initRoom, step: step, snap: snap, healU: healU, G: function () { return G; }, castSkill: castSkill, buy: buy, ITEMS: ITEMS, HEROES: HEROES };
 `);
 const noStore = { get: (k, d) => d, set() {} }, rnd = n => Math.floor(Math.random() * n);
-const KEYS = Object.keys(mkSim(rnd, noStore).HEROES);
+const HERO_DEF = mkSim(rnd, noStore).HEROES, KEYS = Object.keys(HERO_DEF);
+const ACC = require('./accounts')({ dir: __dirname, priceOf: k => (HERO_DEF[k] ? HERO_DEF[k].price || 0 : null) });
 
 const rooms = new Map();
 const AL = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -76,7 +77,8 @@ function roomInfo(R) {
   R.players.forEach(p => send(p.ws, { t: 'room', code: R.code, you: p.id, players: R.players.map(q => ({ id: q.id, name: q.name, hero: q.hero, team: q.team, host: q === R.host })) }));
 }
 function addPlayer(R, ws, m) {
-  const p = { id: ++PID, ws, name: String(m.name || 'Игрок').replace(/[<>&"']/g, '').slice(0, 14) || 'Игрок', hero: KEYS.includes(m.hero) ? m.hero : KEYS[0], team: humans(R, 0) <= humans(R, 1) ? 0 : 1 };
+  const A = m._acc, own = A.acc.save.own.filter(k => KEYS.includes(k));
+  const p = { id: ++PID, ws, key: A.key, own, name: A.acc.disp, hero: own.includes(m.hero) ? m.hero : own[0] || KEYS[0], team: humans(R, 0) <= humans(R, 1) ? 0 : 1 };
   R.players.push(p); ws.P = p; ws.R = R; if (!R.host) R.host = p; return p;
 }
 function startRoom(R) {
@@ -96,9 +98,17 @@ function startRoom(R) {
     while (acc >= DT) {
       acc -= DT; S.step(); n++;
       if (n % 3 === 0 || S.G().over) { const m = JSON.stringify(S.snap()); R.players.forEach(p => { try { if (p.ws.readyState === 1) p.ws.send(m); } catch (e) {} }); }
-      if (S.G().over) { clearInterval(R.timer); setTimeout(() => rooms.delete(R.code), 60000); break; }
+      if (S.G().over) { clearInterval(R.timer); setTimeout(() => rooms.delete(R.code), 60000); award(R); break; }
     }
   }, 10);
+}
+function award(R) {
+  const G = R.sim.G();
+  R.players.forEach(p => {
+    const u = G.hero.find(x => x.pid === p.id); if (!u || !p.key) return;
+    const win = G.over === (u.team ? 2 : 1), gain = (win ? 300 : 100) + (u.kills || 0) * 20 + (G.twk[u.team] || 0) * 30 + (u.bossK || 0) * 100;
+    ACC.grant(p.key, gain, win).then(sv => { if (sv) send(p.ws, { t: 'reward', gain, save: sv }); }).catch(() => {});
+  });
 }
 function drop(ws) {
   const R = ws.R, p = ws.P; if (!R || !p) return;
@@ -114,12 +124,35 @@ const page = (req, res) => res.type('html').send(HTML.replace('<head>', '<head><
 app.get('/health', (req, res) => res.json({ ok: true, game: 'arena', rooms: rooms.size }));
 app.get('/', page); app.get('/index.html', page);
 if (PUB !== __dirname) app.use(express.static(PUB, { index: false }));
+app.use(express.json({ limit: '4kb' }));
+const hits = new Map();
+const limited = (req, n) => { const k = req.ip + req.path, t = Date.now(), a = (hits.get(k) || []).filter(x => t - x < 60000); a.push(t); hits.set(k, a); return a.length > n; };
+setInterval(() => hits.clear(), 600000);
+const bearer = req => String(req.headers.authorization || '').replace(/^Bearer /, '');
+const wrap = f => (req, res) => Promise.resolve(f(req, res)).catch(e => { console.log('api', e.message); res.status(500).json({ err: 'Ошибка сервера, попробуйте ещё раз' }); });
+app.post('/api/auth', wrap(async (req, res) => {
+  if (limited(req, 20)) return res.status(429).json({ err: 'Слишком много попыток, подождите минуту' });
+  const b = req.body || {}; res.json(await ACC.auth(b.mode === 'reg' ? 'reg' : 'login', b.name, b.pass));
+}));
+app.get('/api/me', wrap(async (req, res) => { const m = await ACC.me(bearer(req)); res.json(m ? { save: ACC.pub(m.acc), name: m.acc.disp } : { err: 'auth' }); }));
+app.post('/api/buy', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.buy(bearer(req), String((req.body || {}).hero))); }));
+app.post('/api/reward', wrap(async (req, res) => { if (limited(req, 30)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await ACC.reward(bearer(req), b.gain, !!b.win)); }));
 const server = http.createServer(app), wss = new WebSocketServer({ server, path: '/ws' });
 wss.on('connection', ws => {
   ws.alive = true; ws.on('pong', () => { ws.alive = true; });
   ws.on('message', raw => {
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || typeof m.t !== 'string') return;
+    if ((m.t === 'create' || m.t === 'join') && !ws.R) {
+      ACC.me(m.token).then(a => { if (!a) return send(ws, { t: 'err', m: 'Войдите в аккаунт', auth: 1 }); if (ws.R) return; m._acc = a; handle(ws, m); }).catch(() => send(ws, { t: 'err', m: 'Ошибка сервера' }));
+      return;
+    }
+    handle(ws, m);
+  });
+  ws.on('close', () => drop(ws)); ws.on('error', () => {});
+});
+function handle(ws, m) {
+  {
     let R = ws.R;
     if (m.t === 'create' && !R) { R = { code: newCode(), players: [], host: null, started: false }; rooms.set(R.code, R); addPlayer(R, ws, m); roomInfo(R); }
     else if (m.t === 'join' && !R) {
@@ -130,7 +163,7 @@ wss.on('connection', ws => {
       addPlayer(J, ws, m); roomInfo(J);
     } else if (!R) return;
     else if (!R.started) {
-      if (m.t === 'hero' && KEYS.includes(m.hero)) { ws.P.hero = m.hero; roomInfo(R); }
+      if (m.t === 'hero' && ws.P.own.includes(m.hero)) { ws.P.hero = m.hero; roomInfo(R); }
       else if (m.t === 'team' && (m.team === 0 || m.team === 1) && humans(R, m.team) < 3) { ws.P.team = m.team; roomInfo(R); }
       else if (m.t === 'start' && R.host === ws.P) startRoom(R);
     } else {
@@ -140,8 +173,7 @@ wss.on('connection', ws => {
       else if (m.t === 'heal') S.healU(u);
       else if (m.t === 'buy') { const it = S.ITEMS.find(x => x.id === m.id); if (it) S.buy(u, it); }
     }
-  });
-  ws.on('close', () => drop(ws)); ws.on('error', () => {});
-});
+  }
+}
 setInterval(() => wss.clients.forEach(ws => { if (!ws.alive) return ws.terminate(); ws.alive = false; try { ws.ping(); } catch (e) {} }), 25000);
 server.listen(PORT, () => console.log('Арена: порт ' + PORT));

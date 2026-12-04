@@ -1853,8 +1853,21 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     Object.keys(HX).forEach(function (k) { HEROES[k] = HX[k]; if (HEROES[k].pj === 0) HEROES[k].pj = 'orb'; });
     var ROLES = { 'Танк': '#6b8cb8', 'Боец': '#c9743a', 'Ассасин': '#8a5ac8', 'Маг': '#4c7be0', 'Стрелок': '#3f9d6a', 'Поддержка': '#d0a83a' };
     var SV = { cry: 0, own: ['bront'], games: 0, wins: 0 };
-    function loadSave() { try { var d = store.get('arena3', null); if (d && typeof d === 'object') { SV.cry = Math.max(0, +d.cry || 0); SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.own = (Array.isArray(d.own) ? d.own : []).filter(function (k) { return HEROES[k]; }); } } catch (e) {} if (SV.own.indexOf('bront') < 0) SV.own.push('bront'); }
-    function writeSave() { try { store.set('arena3', SV); } catch (e) {} }
+    var AUTH = store.get('arena-auth', null);
+    if (!(AUTH && AUTH.token)) AUTH = null;
+    function api(path, body, cb) {
+      var o = { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json' } };
+      if (AUTH) o.headers.Authorization = 'Bearer ' + AUTH.token;
+      if (body) o.body = JSON.stringify(body);
+      fetch(path, o).then(function (r) { return r.json(); }).then(function (d) {
+        if (d && d.err === 'auth') { logout(); return; }
+        cb(d || { err: 'Нет ответа' });
+      }).catch(function () { cb({ err: 'Нет связи с сервером' }); });
+    }
+    function setSave(d) { if (!d) return; SV.cry = +d.cry || 0; SV.own = d.own || ['bront']; SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.synced = 1; }
+    function logout() { AUTH = null; store.set('arena-auth', null); SV.synced = 0; SV.cry = 0; SV.own = ['bront']; SV.games = 0; SV.wins = 0; if (!G || !G.live) pickView(); }
+    function loadSave() { if (AUTH) return; try { var d = store.get('arena3', null); if (d && typeof d === 'object') { SV.cry = Math.max(0, +d.cry || 0); SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.own = (Array.isArray(d.own) ? d.own : []).filter(function (k) { return HEROES[k]; }); } } catch (e) {} if (SV.own.indexOf('bront') < 0) SV.own.push('bront'); }
+    function writeSave() { if (AUTH) return; try { store.set('arena3', SV); } catch (e) {} }
     loadSave();
     var ITEMS = [
       { id: 'sword', n: 'Меч', cost: 300, d: '+18 к урону', f: function (u) { u.dmg += 18; } },
@@ -2540,7 +2553,9 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function showEnd() {
       if (G.endShown) return; G.endShown = true;
       var P = G.P, win = G.over === (P.team ? 2 : 1), tw = G.twk[P.team], bk = P.bossK || 0, gain = (win ? 300 : 100) + P.kills * 20 + tw * 30 + bk * 100;
-      try { loadSave(); SV.cry += gain; SV.games++; if (win) SV.wins++; writeSave(); } catch (e) {}
+      if (G.net) { /* онлайн: награду начисляет сервер */ }
+      else if (AUTH) api('/api/reward', { gain: gain, win: win }, function (d) { if (d.save) setSave(d.save); });
+      else try { loadSave(); SV.cry += gain; SV.games++; if (win) SV.wins++; writeSave(); } catch (e) {}
       showOv(h('div', { class: 'card stack', style: 'width:100%;max-width:300px;text-align:center' },
         h('h2', { style: 'margin:0' }, win ? 'Победа!' : 'Поражение'),
         h('div', {}, 'Убийств команды: ' + G.tk[0] + ' : ' + G.tk[1]),
@@ -2596,7 +2611,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       var wrap = h('div', { style: 'position:relative;flex:none;width:90px;height:110px' }, pt);
       if (!own) { pt.style.filter = 'grayscale(1) brightness(.55)'; wrap.appendChild(h('div', { style: 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:30px' }, '🔒')); }
       var act = own ? h('button', { class: 'btn primary', style: 'height:38px;padding:0 16px', onclick: function () { start(k); } }, 'Играть')
-        : h('button', { class: 'btn', style: 'height:38px;padding:0 14px;opacity:' + (can ? 1 : 0.5), onclick: function () { if (buyHero(k)) pickView(); else { try { act.textContent = 'Не хватает ' + (C.price - SV.cry); } catch (e) {} } } }, 'Купить · ' + C.price + ' 💎');
+        : h('button', { class: 'btn', style: 'height:38px;padding:0 14px;opacity:' + (can ? 1 : 0.5), onclick: function () { if (AUTH) { act.textContent = '…'; api('/api/buy', { hero: k }, function (d) { if (d.save) { setSave(d.save); pickView(); } else act.textContent = d.err || 'Ошибка'; }); return; } if (buyHero(k)) pickView(); else { try { act.textContent = 'Не хватает ' + (C.price - SV.cry); } catch (e) {} } } }, 'Купить · ' + C.price + ' 💎');
       return h('div', { class: 'card', style: 'display:flex;flex-direction:row;gap:12px;align-items:center;text-align:left' }, wrap,
         h('span', { style: 'display:flex;flex-direction:column;gap:5px;min-width:0;flex:1' },
           h('b', {}, C.n, h('span', { style: 'margin-left:8px;font-size:12px;padding:2px 8px;border-radius:9px;color:#fff;background:' + (ROLES[C.role] || '#667') }, C.role)),
@@ -2605,11 +2620,37 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
           h('span', { style: 'font-size:12px;color:var(--os-sub)' }, 'HP ' + C.hp + ' · Урон ' + C.dmg + ' · Дальность ' + C.rng),
           act));
     }
+    function loginView(msg) {
+      el.style.overflow = 'auto';
+      var st = h('div', { style: 'color:var(--os-sub);min-height:20px;margin:6px 0' }, msg || '');
+      var nm = h('input', { class: 'in', placeholder: 'Имя (3–14 символов)', maxlength: '14', autocomplete: 'username', style: 'width:100%;box-sizing:border-box' });
+      var pw = h('input', { class: 'in', type: 'password', placeholder: 'Пароль (от 4 символов)', maxlength: '64', autocomplete: 'current-password', style: 'width:100%;box-sizing:border-box' });
+      function go(mode) {
+        st.textContent = 'Подождите… сервер мог заснуть, это до минуты';
+        api('/api/auth', { mode: mode, name: nm.value, pass: pw.value }, function (d) {
+          if (d.token) { AUTH = { token: d.token, name: d.name }; store.set('arena-auth', AUTH); setSave(d.save); pickView(); }
+          else st.textContent = d.err || 'Ошибка';
+        });
+      }
+      el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Вход в Арену'),
+        h('p', { class: 'note-p', style: 'margin:0 0 10px' }, 'У каждого игрока свой аккаунт: кристаллы и купленные герои сохраняются на сервере и доступны с любого телефона. Запомните пароль: восстановить его нельзя.'),
+        h('div', { class: 'stack' }, nm, pw, st,
+          h('button', { class: 'btn primary', onclick: function () { go('login'); } }, 'Войти'),
+          h('button', { class: 'btn', onclick: function () { go('reg'); } }, 'Создать аккаунт'),
+          h('button', { class: 'btn', onclick: function () { goHome(); } }, 'Выйти'))));
+    }
     function pickView() {
       netLeave(); G = null; btns = null; jend(); atkHeld = false;
       el.style.overflow = 'auto';
+      if (NET.ok && !AUTH) { loginView(); return; }
+      if (AUTH && !SV.synced) {
+        el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Арена'), h('p', { class: 'note-p' }, 'Загружаю ваш аккаунт…')));
+        api('/api/me', null, function (d) { if (d.save) { setSave(d.save); pickView(); } else el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Арена'), h('p', { class: 'note-p' }, (d.err || 'Ошибка') + '. Сервер мог ещё не проснуться.'), h('button', { class: 'btn primary', onclick: pickView }, 'Повторить'), h('button', { class: 'btn', onclick: logout }, 'Сменить аккаунт'))); });
+        return;
+      }
       loadSave();
       el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Арена'),
+        AUTH ? h('div', { class: 'card', style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px' }, h('b', {}, '👤 ' + AUTH.name), h('button', { class: 'btn', style: 'height:34px;padding:0 12px', onclick: logout }, 'Выйти из аккаунта')) : null,
         h('div', { class: 'card', style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px' }, h('b', {}, '💎 Кристаллы: ' + SV.cry), h('span', { style: 'color:var(--os-sub);font-size:13px' }, 'Героев: ' + SV.own.length + ' из ' + Object.keys(HEROES).length + ' · Побед: ' + SV.wins + '/' + SV.games)),
         h('p', { class: 'note-p', style: 'margin:0 0 12px' }, 'Бой 3 на 3 в горизонтальном режиме. Кристаллы дают за победу, убийства, башни и боссов. Откройте новых героев!'),
         h('div', { class: 'card stack', style: 'margin-bottom:12px' }, h('b', {}, 'Онлайн 3 на 3'),
@@ -2674,8 +2715,9 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     }
     function netMsg(e) {
       var m; try { m = JSON.parse(e.data); } catch (x) { return; }
-      if (m.t === 'room') { NET.room = m; if (!G) lobbyView(); }
-      else if (m.t === 'err') { if (!G) { var q = el.querySelector('.nerr'); if (q) q.textContent = m.m; else onlineView(m.m); } }
+      if (m.t === 'reward') { setSave(m.save); }
+      else if (m.t === 'room') { NET.room = m; if (!G) lobbyView(); }
+      else if (m.t === 'err') { if (m.auth) { logout(); return; } if (!G) { var q = el.querySelector('.nerr'); if (q) q.textContent = m.m; else onlineView(m.m); } }
       else if (m.t === 'start') { NET.me = m.me; NET.flip = m.team === 1; NET.buf = []; NET.L = {}; start(null, m); }
       else if (m.t === 's' && G && G.net) {
         NET.buf.push({ at: performance.now(), s: m }); if (NET.buf.length > 8) NET.buf.shift();
@@ -2733,7 +2775,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       el.style.overflow = 'auto'; G = null; btns = null;
       var st = h('div', { class: 'nerr', style: 'color:var(--os-sub);min-height:20px;margin:8px 0' }, msg || '');
       var inp = h('input', { maxlength: '4', placeholder: 'КОД', style: 'text-transform:uppercase;text-align:center;font:700 22px var(--fu);width:110px;height:46px;border-radius:12px;border:1px solid var(--os-line);background:var(--os-card);color:inherit' });
-      function go(m) { m.name = NET.name; m.hero = SV.own[0]; netConnect(function () { netSend(m); }, function (t) { st.textContent = t; }); }
+      function go(m) { m.token = AUTH && AUTH.token; m.hero = SV.own[0]; netConnect(function () { netSend(m); }, function (t) { st.textContent = t; }); }
       el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Онлайн 3 на 3'), st,
         h('div', { class: 'stack' },
           h('button', { class: 'btn primary', onclick: function () { go({ t: 'create' }); } }, 'Создать комнату'),
