@@ -6,3 +6,6 @@ export * from './pool';
 export * from './geometry';
 export * from './movement';
 export * from './minions';
+export * from './match-types';
+export * from './match';
+export * from './ai';

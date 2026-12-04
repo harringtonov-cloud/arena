@@ -23,4 +23,15 @@ describe('parseClientCommand', () => {
     expect(parseClientCommand({ type: 'cast', seq: 2, slot: 4 })).toBeNull();
     expect(parseClientCommand({ type: 'cast', seq: 2, slot: 1.5 })).toBeNull();
   });
+  it('moveDir: нормализует длину >1 и отклоняет мусор', () => {
+    expect(parseClientCommand({ type: 'moveDir', seq: 1, x: 1, y: 1 })).toMatchObject({ type: 'moveDir' });
+    const c = parseClientCommand({ type: 'moveDir', seq: 1, x: 1, y: 1 });
+    expect(c && c.type === 'moveDir' && Math.hypot(c.x, c.y)).toBeCloseTo(1);
+    expect(parseClientCommand({ type: 'moveDir', seq: 1, x: 5, y: 0 })).toBeNull();
+    expect(parseClientCommand({ type: 'moveDir', seq: 1, x: NaN, y: 0 })).toBeNull();
+  });
+  it('learn: слот 0..3', () => {
+    expect(parseClientCommand({ type: 'learn', seq: 1, slot: 3 })).toEqual({ type: 'learn', seq: 1, slot: 3 });
+    expect(parseClientCommand({ type: 'learn', seq: 1, slot: 4 })).toBeNull();
+  });
 });

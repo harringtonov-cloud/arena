@@ -31,3 +31,17 @@ export function distToPolyline(p: Vec2, path: readonly Vec2[]): number {
   for (let i = 1; i < path.length; i++) best = Math.min(best, distToSegment(p, path[i - 1]!, path[i]!));
   return best;
 }
+
+/** Расстояние вдоль ломаной до ближайшей к p точки (проекция). */
+export function projectOnPolyline(p: Vec2, path: readonly Vec2[]): number {
+  let best = Infinity, bestAlong = 0, acc = 0;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1]!, b = path[i]!;
+    const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy, seg = Math.sqrt(l2);
+    const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+    const d = Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+    if (d < best) { best = d; bestAlong = acc + t * seg; }
+    acc += seg;
+  }
+  return bestAlong;
+}

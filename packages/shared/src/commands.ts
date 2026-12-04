@@ -5,6 +5,8 @@ import { MAP_SIZE } from './constants';
 export type ClientCommand =
   | { type: 'move'; seq: number; target: Vec2 }
   | { type: 'stop'; seq: number }
+  | { type: 'moveDir'; seq: number; x: number; y: number } // направление на карте, длина 0..1
+  | { type: 'learn'; seq: number; slot: 0 | 1 | 2 | 3 }
   | { type: 'attack'; seq: number; targetId: number }
   | { type: 'cast'; seq: number; slot: 0 | 1 | 2 | 3; target?: Vec2; targetId?: number };
 
@@ -32,6 +34,14 @@ export function parseClientCommand(raw: unknown): ClientCommand | null {
     }
     case 'stop':
       return { type: 'stop', seq };
+    case 'moveDir': {
+      if (!isNum(m.x) || !isNum(m.y) || Math.abs(m.x) > 1 || Math.abs(m.y) > 1) return null;
+      const len = Math.hypot(m.x, m.y);
+      const k = len > 1 ? 1 / len : 1;
+      return { type: 'moveDir', seq, x: m.x * k, y: m.y * k };
+    }
+    case 'learn':
+      return isInt(m.slot, 0, 3) ? { type: 'learn', seq, slot: m.slot as 0 | 1 | 2 | 3 } : null;
     case 'attack':
       return isInt(m.targetId, 0, 1_000_000) ? { type: 'attack', seq, targetId: m.targetId } : null;
     case 'cast': {
