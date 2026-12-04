@@ -12,11 +12,13 @@
     "dev:web": "npm run dev -w @legends/web",
     "dev:server": "npm run dev -w @legends/game-server",
     "dev:api": "npm run dev -w @legends/api",
+    "e2e": "node tests/e2e/smoke.mjs",
     "check": "npm run typecheck && npm run test && npm run build"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "@playwright/test": "^1.65.2"
   }
 }
