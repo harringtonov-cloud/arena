@@ -13,7 +13,7 @@ try {
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(`http://127.0.0.1:${PORT}/`);
-  await page.getByText('3D-демо').click();
+  await page.getByText('Играть (5 на 5 с ботами)').click();
   await page.waitForSelector('canvas[data-ready="1"]', { timeout: 30000 });
   const s0 = await page.evaluate(() => window.__legends.stats());
   if (!s0.webgl2) fail('нет WebGL2: ' + JSON.stringify(s0));
@@ -24,6 +24,16 @@ try {
   if (Math.hypot(s1.hero.x - s0.hero.x, s1.hero.y - s0.hero.y) < 1) fail('герой не сдвинулся от клавиши W');
   if (s1.hero.x >= s0.hero.x - 0.5 && s1.hero.y <= s0.hero.y + 0.5) fail('W должен вести вверх по экрану (x уменьшается, y растёт)');
   if (s1.minions.length < 18) fail('миньоны не появились: ' + s1.minions.length);
+  // бой: прокачка и применение умения, HUD виден
+  await page.waitForSelector('[data-testid=skill-0]');
+  const learned = await page.evaluate(() => window.__legends.command({ type: 'learn', seq: 1, slot: 0 }));
+  if (!learned) fail('learn не сработал');
+  await page.keyboard.press('1'); await page.waitForTimeout(300);
+  const sc = await page.evaluate(() => window.__legends.stats());
+  console.log('me', JSON.stringify({ lvl: sc.me.level, hp: Math.round(sc.me.hp), cd0: sc.me.abilities[0].cd, rank0: sc.me.abilities[0].rank, units: sc.units.length }));
+  if (sc.me.abilities[0].rank !== 1) fail('ранг умения не вырос');
+  if (!(sc.me.abilities[0].cd > 0)) fail('умение не ушло на перезарядку после нажатия 1');
+  if (sc.units.length < 10 + 18 + 2 + 8) fail('в матче не хватает юнитов: ' + sc.units.length);
   // тап по земле
   await page.mouse.click(520, 250); await page.waitForTimeout(1200);
   const s3 = await page.evaluate(() => window.__legends.stats());

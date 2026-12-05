@@ -12,7 +12,10 @@ const mat = (scene: Scene, name: string, diffuse: string, emissive?: string) => 
 export const TEAM_COLOR = ['#3b82f6', '#ef4444'] as const;
 
 /** Строит статичную геометрию карты: земля, линии, базы, башни, лагеря нейтралов, деревья (инстансы). */
-export function buildMapMeshes(scene: Scene, map: MapDef): { ground: Mesh; casters: Mesh[] } {
+export interface MapMeshes { ground: Mesh; casters: Mesh[]; towerParts: Map<string, Mesh[]>; coreParts: Mesh[] }
+export function buildMapMeshes(scene: Scene, map: MapDef): MapMeshes {
+  const towerParts = new Map<string, Mesh[]>();
+  const coreParts: Mesh[] = [];
   const ground = MeshBuilder.CreateGround('ground', { width: MAP_SIZE.width, height: MAP_SIZE.height }, scene);
   ground.material = mat(scene, 'groundMat', '#1d3a2c'); // трава/джунгли
   const off = (p: { x: number; y: number }) => ({ x: p.x - MAP_SIZE.width / 2, z: p.y - MAP_SIZE.height / 2 });
@@ -38,7 +41,7 @@ export function buildMapMeshes(scene: Scene, map: MapDef): { ground: Mesh; caste
     plate.isPickable = false;
     const core = MeshBuilder.CreateCylinder(`core-${team}`, { diameter: 6, height: 4, tessellation: 6 }, scene);
     core.position.set(c.x, 2, c.z); core.material = mat(scene, `coreMat${team}`, TEAM_COLOR[team], TEAM_COLOR[team]);
-    core.isPickable = false; casters.push(core);
+    core.isPickable = false; casters.push(core); coreParts[team] = core;
   }
 
   for (const t of map.towers) {
@@ -48,6 +51,7 @@ export function buildMapMeshes(scene: Scene, map: MapDef): { ground: Mesh; caste
     const cap = MeshBuilder.CreateSphere(`towercap-${t.id}`, { diameter: 1.8, segments: 8 }, scene);
     cap.position.set(p.x, 5.6, p.z); cap.material = mat(scene, `towerCap-${t.id}`, TEAM_COLOR[t.team], TEAM_COLOR[t.team]);
     body.isPickable = false; cap.isPickable = false; casters.push(body);
+    towerParts.set(t.id, [body, cap]);
   }
 
   const campMat = mat(scene, 'campMat', '#6b5a3a');
@@ -71,5 +75,5 @@ export function buildMapMeshes(scene: Scene, map: MapDef): { ground: Mesh; caste
       inst.position.set(p.x, 2.5, p.z); inst.isPickable = false;
     }
   }
-  return { ground, casters };
+  return { ground, casters, towerParts, coreParts };
 }

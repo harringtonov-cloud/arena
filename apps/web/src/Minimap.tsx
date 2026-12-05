@@ -21,11 +21,18 @@ export function Minimap({ view, onTap }: { view: () => GameView | null; onTap: (
       ctx.fillStyle = '#10241b'; ctx.fillRect(0, 0, SIZE, SIZE);
       ctx.strokeStyle = '#5a5a66'; ctx.lineWidth = GAME_MAP.laneWidth * K * 0.7; ctx.lineJoin = 'round';
       for (const l of GAME_MAP.lanes) { ctx.beginPath(); l.path.forEach((p, i) => (i ? ctx.lineTo(p.x * K, p.y * K) : ctx.moveTo(p.x * K, p.y * K))); ctx.stroke(); }
-      for (const t of GAME_MAP.towers) { ctx.fillStyle = TEAM[t.team]!; ctx.fillRect(t.pos.x * K - 2, t.pos.y * K - 2, 4, 4); }
-      for (const t of [0, 1] as const) { const c = GAME_MAP.cores[t]; ctx.fillStyle = TEAM[t]!; ctx.fillRect(c.x * K - 5, c.y * K - 5, 10, 10); }
-      for (const m of s.minions) { ctx.fillStyle = TEAM[m.team]!; ctx.fillRect(m.x * K - 1, m.y * K - 1, 2, 2); }
+      for (const u of s.units) {
+        if (!u.alive) continue;
+        const c = u.team === 2 ? '#f59e0b' : TEAM[u.team]!;
+        ctx.fillStyle = c;
+        if (u.kind === 'tower') ctx.fillRect(u.x * K - 2, u.y * K - 2, 4, 4);
+        else if (u.kind === 'core') ctx.fillRect(u.x * K - 5, u.y * K - 5, 10, 10);
+        else if (u.kind === 'minion') ctx.fillRect(u.x * K - 1, u.y * K - 1, 2, 2);
+        else if (u.kind === 'neutral') ctx.fillRect(u.x * K - 1.5, u.y * K - 1.5, 3, 3);
+        else if (u.kind === 'hero') { ctx.beginPath(); ctx.arc(u.x * K, u.y * K, 3, 0, Math.PI * 2); ctx.fill(); }
+      }
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.fillStyle = colors.gold;
-      ctx.beginPath(); ctx.arc(s.hero.x * K, s.hero.y * K, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(s.hero.x * K, s.hero.y * K, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     };
     draw();
     const id = setInterval(draw, 100);
