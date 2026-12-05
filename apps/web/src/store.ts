@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type Screen = 'menu' | 'heroes' | 'arena3d';
+export type Screen = 'menu' | 'heroes' | 'arena3d' | 'online';
 interface UiState {
   screen: Screen;
   heroId: string;

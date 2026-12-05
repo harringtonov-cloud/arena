@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { colors } from '@legends/ui';
 import { heroById } from '@legends/game-data';
 import type { Vec2 } from '@legends/shared';
-import { createGameView, type GameView, type ViewStats } from './engine/view';
+import { createGameView, type GameView, type OnlineLink, type ViewStats } from './engine/view';
 import { pickInitialQuality, type QualityLevel } from './engine/quality';
 import { screenToMapDir } from './engine/coords';
 import { keysToVector } from './input';
@@ -14,7 +14,7 @@ import { Hud } from './Hud';
 declare global { interface Window { __legends?: GameView } }
 
 /** Матч 5 на 5 с ботами (локально, Фаза 4). Сетевая игра — с Фазы 5. */
-export function Arena3D() {
+export function Arena3D({ online }: { online?: OnlineLink } = {}) {
   const { heroId, go } = useUi();
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<GameView | null>(null);
@@ -29,7 +29,7 @@ export function Arena3D() {
   useEffect(() => {
     if (!canvas.current || !heroById(heroId)) return;
     try {
-      const v = createGameView({ canvas: canvas.current, heroId, quality, onQuality: setQuality });
+      const v = createGameView({ canvas: canvas.current, heroId, quality, onQuality: setQuality, online });
       view.current = v; window.__legends = v;
       const t = setInterval(() => setStats(v.stats()), 100);
       return () => { clearInterval(t); v.dispose(); view.current = null; };
@@ -80,9 +80,14 @@ export function Arena3D() {
         </select>
         <span style={{ color: colors.textMuted }}>{touch ? 'Джойстик · тап по врагу — атака' : 'WASD · клик · 1-4 умения · Shift+1-4 прокачка'}</span>
       </div>
-      {stats && <Hud s={stats} view={() => view.current} onCast={(i) => view.current?.cast(i, undefined)} onRestart={() => setRun((r) => r + 1)} onMenu={() => go('menu')} />}
+      {stats && <Hud s={stats} view={() => view.current} onCast={(i) => view.current?.cast(i, undefined)} onRestart={() => (online ? go('menu') : setRun((r) => r + 1))} onMenu={() => go('menu')} />}
       {touch && <Joystick onChange={(v) => { joy.current = v; applyDir(); }} />}
       <Minimap view={() => view.current} onTap={(p) => view.current?.command({ type: 'move', seq: 0, target: p })} />
+      {stats && stats.net !== 'ok' && stats.net !== 'local' && (
+        <div style={{ position: 'absolute', top: 44, left: '50%', transform: 'translateX(-50%)', background: '#000b', color: colors.text, padding: '6px 12px', borderRadius: 10, font: '14px system-ui' }}>
+          {stats.net === 'reconnecting' ? 'Связь потеряна, переподключение…' : 'Соединение потеряно'}
+        </div>
+      )}
       {err && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: colors.danger, padding: 24 }}>3D недоступно: {err}</div>}
     </div>
   );

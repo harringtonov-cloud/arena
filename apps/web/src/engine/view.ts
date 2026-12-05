@@ -3,10 +3,11 @@ import {
   MeshBuilder, StandardMaterial, Color3, Color4, type Mesh,
 } from '@babylonjs/core';
 import { TICK_RATE, type ClientCommand, type HeroRole, type TeamId, type Vec2 } from '@legends/shared';
-import { FixedStepLoop, MatchSim, ObjectPool, xpToNext, type HeroSlot, type Unit, type UnitKind } from '@legends/game-core';
+import { FixedStepLoop, MatchSim, ObjectPool, stepMovement, xpToNext, DT, type HeroSlot, type Unit, type UnitKind } from '@legends/game-core';
+import { Interpolator, ServerClock, applySnapshot, reconcile, tuplePos, type Snapshot, type StartInfo } from '@legends/networking';
 import { GAME_MAP, HEROES } from '@legends/game-data';
 import { colors } from '@legends/ui';
-import { mapToWorld, worldToMap } from './coords';
+import { mapToWorld, worldToMap, clampToMap } from './coords';
 import { QUALITY_PRESETS, QualityController, type QualityLevel } from './quality';
 import { buildMapMeshes, TEAM_COLOR } from './mapBuilder';
 
@@ -15,7 +16,13 @@ const ROLE_COLOR: Record<HeroRole, string> = {
 };
 const hex = (c: string) => Color3.FromHexString(c);
 const DEFS = Object.fromEntries(HEROES.map((h) => [h.id, h]));
-const PLAYER = 0; // владелец героя игрока в локальной симуляции
+const LOCAL_OWNER = 0; // владелец героя игрока в локальной симуляции
+
+/** Подключение к серверу (онлайн-режим). */
+export interface OnlineLink {
+  slots: StartInfo['slots']; owner: number;
+  drain(): Snapshot[]; send(cmd: ClientCommand): void; close(): void; status(): 'ok' | 'reconnecting' | 'lost';
+}
 
 export interface UnitView { id: number; x: number; y: number; team: number; kind: UnitKind; alive: boolean }
 export interface AbilityView { name: string; rank: number; maxRank: number; cd: number; cdTotal: number; mana: number; ready: boolean; canLearn: boolean }
@@ -28,6 +35,7 @@ export interface ViewStats {
   quality: QualityLevel; fps: number; shadows: boolean; particles: number; webgl2: boolean;
   hero: Vec2; minions: { x: number; y: number; team: TeamId }[]; units: UnitView[];
   me: MeView; winner: TeamId | null; time: number; feed: string[]; towersDown: [number, number];
+  online: boolean; humans: number; net: 'local' | 'ok' | 'reconnecting' | 'lost';
 }
 export interface GameView {
   command(cmd: ClientCommand): boolean;
@@ -40,7 +48,7 @@ export interface GameView {
   stats(): ViewStats;
   dispose(): void;
 }
-export interface ViewOptions { canvas: HTMLCanvasElement; heroId: string; quality: QualityLevel; onQuality?: (q: QualityLevel) => void }
+export interface ViewOptions { canvas: HTMLCanvasElement; heroId: string; quality: QualityLevel; onQuality?: (q: QualityLevel) => void; online?: OnlineLink }
 
 function buildSlots(playerHero: string): HeroSlot[] {
   const others = HEROES.filter((h) => h.id !== playerHero).map((h) => h.id);
@@ -66,8 +74,11 @@ export function createGameView(opts: ViewOptions): GameView {
   sun.position = new Vector3(40, 80, 30); sun.intensity = 0.95; sun.shadowMinZ = 1; sun.shadowMaxZ = 160;
 
   const { ground, casters, towerParts, coreParts } = buildMapMeshes(scene, GAME_MAP);
-  const sim = new MatchSim(GAME_MAP, DEFS, buildSlots(opts.heroId));
+  const online = opts.online;
+  const PLAYER = online ? online.owner : LOCAL_OWNER;
+  const sim = new MatchSim(GAME_MAP, DEFS, online ? online.slots.map((x) => ({ heroId: x.heroId, team: x.team, owner: x.owner, name: x.name })) : buildSlots(opts.heroId));
   const me = (): Unit => sim.heroOf(PLAYER)!;
+  let seq = 0;
 
   // Башни и ядра: привязываем меши к юнитам, чтобы по ним можно было кликать и скрывать разрушенные.
   const staticParts = new Map<number, Mesh[]>();
@@ -166,7 +177,34 @@ export function createGameView(opts: ViewOptions): GameView {
     }
   };
 
-  const loop = new FixedStepLoop(TICK_RATE, () => sim.step());
+  // ---- онлайн: интерполяция чужих, предсказание своего героя
+  const interp = new Interpolator();
+  const clock = new ServerClock();
+  let pred: Vec2 | null = null;
+  let chasing = false; // сервер ведёт героя к цели атаки — предсказывать нечем
+  let gotSnapshot = false;
+  const predictStep = () => {
+    const h = me();
+    if (!h.alive || chasing || sim.stunned(h) || !pred) return;
+    pred = stepMovement(pred, { dir: h.moveDir, target: h.moveTarget }, h.speed, DT, h.radius, sim.world);
+    if (h.moveTarget && Math.hypot(pred.x - h.moveTarget.x, pred.y - h.moveTarget.y) < 0.1) h.moveTarget = null;
+  };
+  const onlineFrame = () => {
+    if (!online) return;
+    for (const sn of online.drain()) {
+      applySnapshot(sim, sn); interp.push(sn); clock.observe(sn.time, performance.now()); gotSnapshot = true;
+      const h = me(); const t = sn.units.find((u) => u[0] === h.id);
+      if (t) pred = pred && h.alive && !chasing ? reconcile(pred, tuplePos(t)) : tuplePos(t);
+      if (!h.alive) pred = null;
+    }
+    if (!gotSnapshot) return;
+    const rt = clock.now(performance.now()) - interp.delay;
+    const h = me();
+    for (const u of sim.units) if (u.id !== h.id) { const p = interp.sample(u.id, rt); if (p) u.pos = p; }
+    if (!h.alive || chasing || sim.stunned(h) || !pred) { const p = interp.sample(h.id, rt); if (p) h.pos = p; if (!h.alive) pred = null; else if (p) pred = { ...p }; }
+    else h.pos = { ...pred };
+  };
+  const loop = new FixedStepLoop(TICK_RATE, () => { if (online) predictStep(); else sim.step(); });
 
   const syncVisuals = () => {
     for (const u of sim.units) {
@@ -205,7 +243,7 @@ export function createGameView(opts: ViewOptions): GameView {
   engine.runRenderLoop(() => {
     const frameMs = engine.getDeltaTime();
     loop.update(performance.now());
-    handleEvents(); syncVisuals();
+    onlineFrame(); handleEvents(); syncVisuals();
     const s = frameMs / 1000;
     for (let i = live.length - 1; i >= 0; i--) {
       const p = live[i]!;
@@ -243,7 +281,16 @@ export function createGameView(opts: ViewOptions): GameView {
   };
 
   return {
-    command: (cmd) => sim.applyCommand(PLAYER, cmd),
+    command: (cmd) => {
+      if (!online) return sim.applyCommand(PLAYER, cmd);
+      const c = { ...cmd, seq: ++seq } as ClientCommand;
+      const h = me(); if (!h.alive) return false;
+      if (c.type === 'move') { h.moveTarget = { ...c.target }; h.moveDir = null; chasing = false; }
+      else if (c.type === 'moveDir') { h.moveDir = { x: c.x, y: c.y }; if (c.x !== 0 || c.y !== 0) { h.moveTarget = null; chasing = false; } }
+      else if (c.type === 'stop') { h.moveTarget = null; h.moveDir = null; chasing = false; }
+      else if (c.type === 'attack') { h.moveTarget = null; h.moveDir = null; chasing = true; }
+      online.send(c); return true;
+    },
     cast: (slot, aim) => {
       const h = me();
       if (!h.alive) return false;
@@ -256,7 +303,9 @@ export function createGameView(opts: ViewOptions): GameView {
           target = e ? { targetId: e.id } : sim.autoAim(h, slot);
         } else target = { target: aim };
       } else target = sim.autoAim(h, slot);
-      return sim.applyCommand(PLAYER, { type: 'cast', seq: 0, slot: slot as 0 | 1 | 2 | 3, target: target.target, targetId: target.targetId }, target);
+      const cmd: ClientCommand = { type: 'cast', seq: ++seq, slot: slot as 0 | 1 | 2 | 3, ...(target.target ? { target: clampToMap(target.target) } : {}), ...(target.targetId !== undefined ? { targetId: target.targetId } : {}) };
+      if (online) { if (!sim.canCast(h, slot)) return false; online.send(cmd); return true; }
+      return sim.applyCommand(PLAYER, cmd, target);
     },
     setQuality: applyQuality,
     pickGround: (cx, cy) => {
@@ -277,12 +326,13 @@ export function createGameView(opts: ViewOptions): GameView {
       hero: { ...me().pos },
       minions: sim.units.filter((u) => u.kind === 'minion').map((u) => ({ x: u.pos.x, y: u.pos.y, team: u.team as TeamId })),
       units: sim.units.map((u) => ({ id: u.id, x: u.pos.x, y: u.pos.y, team: u.team, kind: u.kind, alive: u.alive })),
-      me: meView(), winner: sim.winner, time: sim.time, feed: [...feed],
+      me: meView(), winner: sim.winner, time: sim.time, feed: [...feed], online: !!online, humans: sim.heroes().filter((x) => x.owner != null).length, net: online ? online.status() : 'local',
       towersDown: [0, 1].map((t) => sim.units.filter((u) => u.kind === 'tower' && u.team === t && !u.alive).length) as [number, number],
     }),
     dispose: () => {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('orientationchange', onResize);
+      online?.close();
       engine.stopRenderLoop(); scene.dispose(); engine.dispose();
     },
   };

@@ -13,7 +13,7 @@
     "dev:web": "npm run dev -w @legends/web",
     "dev:server": "npm run dev -w @legends/game-server",
     "dev:api": "npm run dev -w @legends/api",
-    "e2e": "node tests/e2e/smoke.mjs",
+    "e2e": "node tests/e2e/smoke.mjs && node tests/e2e/online.mjs",
     "check": "npm run typecheck && npm run test && npm run build"
   },
   "devDependencies": {
