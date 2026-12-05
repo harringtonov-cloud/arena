@@ -3,29 +3,20 @@ import { createRoot } from 'react-dom/client';
 import { colors } from '@legends/ui';
 import { HEROES } from '@legends/game-data';
 import { useUi } from './store';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Arena3D } from './Arena3D';
-import { connectOnline, type Connection } from './net';
+import type { Connection } from './net';
+import { Lobby } from './Lobby';
 
 const LS = (k: string, d: string) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 const LSset = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* нет хранилища */ } };
 const defaultServer = () => new URLSearchParams(location.search).get('server') ?? LS('server', (import.meta.env.VITE_SERVER_URL as string | undefined) ?? 'ws://localhost:2567');
 
 function OnlineGame() {
-  const { heroId, go } = useUi();
+  const { go } = useUi();
   const [conn, setConn] = useState<Connection | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  useEffect(() => {
-    let dead = false; let c: Connection | null = null;
-    connectOnline(defaultServer(), heroId, LS('nick', 'Игрок'))
-      .then((x) => { if (dead) void x.leave(); else { c = x; setConn(x); } })
-      .catch((e) => setErr(e instanceof Error ? e.message : String(e)));
-    return () => { dead = true; };
-  }, [heroId]);
-  const box = { minHeight: '100vh', background: colors.navy, color: colors.text, fontFamily: 'system-ui', padding: 24 } as const;
-  if (err) return <div style={box}><p style={{ color: colors.danger }}>Не удалось подключиться: {err}</p><p style={{ color: colors.textMuted }}>Сервер на бесплатном хостинге просыпается до минуты — попробуйте ещё раз.</p><button onClick={() => go('menu')}>← Меню</button></div>;
-  if (!conn) return <div style={box}>Подключение к серверу…</div>;
-  return <Arena3D online={conn} />;
+  if (conn) return <Arena3D online={conn} />;
+  return <Lobby url={defaultServer()} nick={LS('nick', 'Игрок')} onStart={setConn} onBack={() => go('menu')} />;
 }
 
 function App() {

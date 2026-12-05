@@ -3,7 +3,7 @@ import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
 
 const SPORT = 2599, WPORT = 4174;
-const game = spawn('npx', ['tsx', 'apps/game-server/src/index.ts'], { env: { ...process.env, PORT: String(SPORT) }, stdio: 'inherit', detached: true });
+const game = spawn('npx', ['tsx', 'apps/game-server/src/index.ts'], { env: { ...process.env, PORT: String(SPORT), QUEUE_WAIT_MS: '3000' }, stdio: 'inherit', detached: true });
 const web = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(WPORT), '--strictPort'], { cwd: 'apps/web', stdio: 'inherit', detached: true });
 const kill = (c) => { try { process.kill(-c.pid); } catch { c.kill(); } };
 const stop = () => { kill(game); kill(web); };
@@ -20,10 +20,15 @@ try {
     await page.addInitScript((n) => localStorage.setItem('nick', n), nick);
     await page.goto(`http://127.0.0.1:${WPORT}/?server=ws://127.0.0.1:${SPORT}`);
     await page.getByText('Онлайн', { exact: true }).click();
-    await page.waitForSelector('canvas[data-ready="1"]', { timeout: 40000 });
+    await page.waitForSelector('[data-testid=queue-btn]', { timeout: 30000 }); // лобби подключено
     return page;
   };
   const A = await open('Альфа'); const B = await open('Бета');
+  await A.getByTestId('hero-gron').click(); await B.getByTestId('hero-kaira').click();
+  await Promise.all([A.getByTestId('queue-btn').click(), B.getByTestId('queue-btn').click()]);
+  const qs = await A.getByTestId('queue-status').textContent();
+  console.log('очередь:', qs);
+  await Promise.all([A, B].map((p) => p.waitForSelector('canvas[data-ready="1"]', { timeout: 60000 })));
   const st = (p) => p.evaluate(() => window.__legends.stats());
   let a = await st(A);
   if (!a.online || a.net !== 'ok') fail('A не в онлайн-режиме: ' + JSON.stringify({ online: a.online, net: a.net }));
@@ -31,6 +36,8 @@ try {
   if (a.humans !== 2) fail('A не видит второго игрока, humans=' + a.humans);
   const b = await st(B);
   if (b.humans !== 2) fail('B не видит второго игрока, humans=' + b.humans);
+  if (a.me.heroName !== 'Грон') fail('A играет не выбранным героем: ' + a.me.heroName);
+  if ((await st(B)).me.heroName !== 'Кайра') fail('B играет не выбранным героем');
   if (a.units.length < 10 + 18 + 2 + 8) fail('мало юнитов у A: ' + a.units.length);
 
   // авторитетное движение: A жмёт W, позиция меняется и совпадает с позицией героя A в снимках B

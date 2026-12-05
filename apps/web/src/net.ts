@@ -5,10 +5,9 @@ import type { OnlineLink } from './engine/view';
 
 export interface Connection extends OnlineLink { leave(): Promise<void> }
 
-/** Подключается к игровому серверу (Colyseus), ждёт стартовое сообщение и возвращает канал для view. Сам обрывает связь — переподключается. */
-export async function connectOnline(url: string, heroId: string, name: string): Promise<Connection> {
-  const client = new Client(url);
-  let room: Room = await client.joinOrCreate('match', { heroId, name });
+/** Входит в матч по билету из лобби, ждёт стартовое сообщение и возвращает канал для view. При обрыве переподключается. */
+export async function joinGame(client: Client, matchId: string, ticket: string): Promise<Connection> {
+  let room: Room = await client.joinById(matchId, { ticket });
   let start: StartInfo | null = null;
   let queue: Snapshot[] = [];
   let status: 'ok' | 'reconnecting' | 'lost' = 'ok';
