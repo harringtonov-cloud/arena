@@ -10,9 +10,10 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: |
           cd node_modules
-          echo "== colyseus pkg"; cat colyseus/package.json | grep -E '"(main|types|version|exports)"' ; ls colyseus/build | head -20
-          echo "== colyseus index.d.ts"; cat colyseus/build/index.d.ts | head -60
-          echo "== core Room.d.ts"; grep -nE "onJoin|onLeave|onCreate|onAuth|allowReconnection|setSimulationInterval|broadcast\(|send\(|maxClients|autoDispose|setState|setPatchRate|setSeatReservationTime|onMessage|disconnect\(|state" @colyseus/core/build/Room.d.ts | head -60
-          echo "== Server.d.ts"; cat @colyseus/core/build/Server.d.ts | head -70
-          echo "== ws-transport"; cat @colyseus/ws-transport/build/WebSocketTransport.d.ts | head -40
-          echo "== sdk"; ls @colyseus/sdk/build | head; grep -nE "class Client|joinOrCreate|reconnect|consumeSeatReservation" @colyseus/sdk/build/Client.d.ts | head -20; grep -nE "onMessage|send\(|onLeave|reconnectionToken|onError|leave\(" @colyseus/sdk/build/Room.d.ts | head -20
+          echo "== Room"; grep -nE "^\s+(onMessage|allowReconnection|broadcast|disconnect|clients|roomId|presence|clock|setSimulationInterval|lock|reconnectionToken)\b|onMessage<|allowReconnection\(" @colyseus/core/build/Room.d.ts | cut -c1-220
+          echo "== Server"; grep -nE "define|listen|gracefullyShutdown|attach|transport|constructor|Promise<" @colyseus/core/build/Server.d.ts | cut -c1-200 | head -30
+          echo "== Client(core) send"; grep -nE "send\(|leave\(|sessionId|reconnectionToken|view" @colyseus/core/build/Transport.d.ts | head -20
+          echo "== WSTransport ctor"; grep -nE "constructor|server\??:|listen|attachToServer" @colyseus/ws-transport/build/WebSocketTransport.d.ts | head
+          echo "== sdk"; ls @colyseus/sdk; ls @colyseus/sdk/build | head -20
+          grep -rnE "joinOrCreate|reconnect\(|class Client" @colyseus/sdk/build/*.d.ts | cut -c1-220 | head -15
+          grep -rnE "onMessage|send\(|onLeave|reconnectionToken|onError" @colyseus/sdk/build/Room.d.ts | cut -c1-200 | head -15
