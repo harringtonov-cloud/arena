@@ -36,7 +36,7 @@ export class GameRoom extends MatchRoom {
     }, CLAIM_SECONDS * 1000);
   }
 
-  override onJoin(client: Client, options?: { ticket?: string }): void {
+  override onJoin(client: Client, options?: { heroId?: string; name?: string; ticket?: string }): void {
     const t = options?.ticket ? this.tickets.get(options.ticket) : undefined;
     if (!t || t.claimed) { client.leave(4003, 'недействительный билет'); return; }
     t.claimed = true;
