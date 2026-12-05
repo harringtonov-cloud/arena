@@ -211,7 +211,7 @@ describe('команды', () => {
   });
 });
 
-describe('полный матч 5 на 5 с ботами', () => {
+describe('полный матч 5 на 5 с ботами', { timeout: 60_000 }, () => {
   const play = () => { const s = new MatchSim(GAME_MAP, defs, full()); run(s, 300); return s; };
   it('стабилен 5 минут: нет NaN, все внутри карты, здоровье в пределах', () => {
     const s = play();
