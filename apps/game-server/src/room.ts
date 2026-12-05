@@ -67,6 +67,7 @@ export class MatchRoom extends Room {
     if (!hero) { client.leave(4002, 'нет свободных мест'); return; }
     const owner = this.nextOwner++;
     hero.owner = owner;
+    hero.moveDir = null; hero.moveTarget = null; hero.attackTargetId = null; hero.retreat = false; // сбрасываем намерения бота
     const name = cleanName(options?.name);
     if (name) hero.name = name;
     this.players.set(client.sessionId, { owner, limiter: new RateLimiter(MAX_COMMANDS_PER_SECOND, MAX_COMMANDS_PER_SECOND * 2, Date.now()), invalid: 0, ack: 0, bye: false });
@@ -100,12 +101,13 @@ export class MatchRoom extends Room {
     this.broadcast(MSG.roster, this.roster());
   }
 
-  override async onLeave(client: Client): Promise<void> {
+  override async onLeave(client: Client, code?: number): Promise<void> {
     const p = this.players.get(client.sessionId);
     if (!p) return;
     serverStats.leaves++;
     const h = this.sim.heroOf(p.owner);
     if (h) { h.moveDir = null; h.moveTarget = null; } // пока игрок отключён, герой стоит
+    if (code === 4000 || code === 1000) p.bye = true; // осознанный выход клиента
     if (!p.bye) {
       try {
         const back = await this.allowReconnection(client, RECONNECT_SECONDS);

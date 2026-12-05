@@ -40,7 +40,7 @@ describe('сетевая комната', () => {
     const hz = (c.snaps.length - 1) / (b.time - a.time);
     expect(hz).toBeGreaterThan(10); expect(hz).toBeLessThan(20);
     expect(c.start!.slots.find((s) => s.owner === c.start!.owner)!.heroId).toBe('gron');
-    await c.room.leave();
+    c.room.send(MSG.bye, {}); await c.room.leave();
   }, 15000);
 
   it('авторитетное движение: команда move двигает героя на сервере, ack растёт', async () => {
@@ -52,7 +52,7 @@ describe('сетевая комната', () => {
     const p1 = myPos(c);
     expect(Math.hypot(p1.x - p0.x, p1.y - p0.y)).toBeGreaterThan(3);
     expect(c.snaps[c.snaps.length - 1]!.ack).toBe(5);
-    await c.room.leave();
+    c.room.send(MSG.bye, {}); await c.room.leave();
   }, 15000);
 
   it('некорректные команды отклоняются и не двигают героя', async () => {
@@ -65,7 +65,7 @@ describe('сетевая комната', () => {
     expect(serverStats.invalid - inv0).toBeGreaterThanOrEqual(4);
     const p1 = myPos(c);
     expect(Math.hypot(p1.x - p0.x, p1.y - p0.y)).toBeLessThan(0.5);
-    await c.room.leave();
+    c.room.send(MSG.bye, {}); await c.room.leave();
   }, 15000);
 
   it('флуд команд упирается в лимит частоты, сервер остаётся живым', async () => {
@@ -77,7 +77,7 @@ describe('сетевая комната', () => {
     expect(serverStats.rateLimited - rl0).toBeGreaterThan(100);
     const n = c.snaps.length; await sleep(500);
     expect(c.snaps.length).toBeGreaterThan(n);
-    await c.room.leave();
+    c.room.send(MSG.bye, {}); await c.room.leave();
   }, 15000);
 
   it('два игрока в одном матче на разных командах видят друг друга', async () => {
@@ -88,7 +88,7 @@ describe('сетевая комната', () => {
     expect(s.heroes.filter((h) => h.o >= 0).map((h) => h.o).sort()).toEqual([a.start!.owner, b.start!.owner].sort());
     const teams = [a, b].map((c) => c.start!.slots.find((x) => x.owner === c.start!.owner)!.team);
     expect(new Set(teams).size).toBe(2);
-    await a.room.leave(); await b.room.leave();
+    a.room.send(MSG.bye, {}); b.room.send(MSG.bye, {}); await a.room.leave(); await b.room.leave();
   }, 15000);
 
   it('переподключение: после обрыва игрок возвращается на своего героя', async () => {
