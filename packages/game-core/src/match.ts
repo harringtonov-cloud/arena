@@ -108,6 +108,21 @@ export class MatchSim {
     h.aspd = def.stats.attackSpeed * (1 + (m.attackSpeedPct ?? 0));
   }
 
+  // ---------- синхронизация (клиентское «зеркало» матча, Фаза 5)
+  /** Создаёт миньона с id, присланным сервером (клиентское зеркало). */
+  adoptMinion(id: number, team: TeamId, lane: LaneId, x: number, y: number): Unit {
+    const u = this.makeMinion(team, lane, 0);
+    this.nextId--; u.id = id; u.pos = { x, y };
+    return this.addUnit(u);
+  }
+  /** Убирает миньонов, которых нет в списке (их уже нет на сервере). */
+  pruneMinions(keep: ReadonlySet<number>): void {
+    for (const u of this.units) if (u.kind === 'minion' && !keep.has(u.id)) this.byId.delete(u.id);
+    this.units = this.units.filter((u) => u.kind !== 'minion' || keep.has(u.id));
+  }
+  /** Пересчитать характеристики героя после смены уровня. */
+  refreshHero(h: Unit): void { this.recompute(h); }
+
   // ---------- доступ
   get(id: number): Unit | undefined { return this.byId.get(id); }
   heroes(): Unit[] { return this.units.filter((u) => u.kind === 'hero'); }

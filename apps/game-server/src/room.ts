@@ -1,0 +1,122 @@
+import { Room, type Client } from 'colyseus';
+import { FixedStepLoop, MatchSim, RateLimiter, type Unit } from '@legends/game-core';
+import { GAME_MAP, HEROES } from '@legends/game-data';
+import { MAX_COMMANDS_PER_SECOND, TICK_RATE, parseClientCommand, type TeamId } from '@legends/shared';
+import { MSG, PROTOCOL_VERSION, RECONNECT_SECONDS, SNAPSHOT_HZ, encodeSnapshot, type RosterEntry, type StartInfo } from '@legends/networking';
+
+const DEFS = Object.fromEntries(HEROES.map((h) => [h.id, h]));
+const MAX_INVALID = 40;
+
+/** Счётчики для тестов и мониторинга. */
+export const serverStats = { accepted: 0, rateLimited: 0, invalid: 0, kicked: 0, joins: 0, leaves: 0, reconnects: 0 };
+
+interface Player { owner: number; limiter: RateLimiter; invalid: number; ack: number; bye: boolean }
+const cleanName = (n: unknown): string => String(typeof n === 'string' ? n : '').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 14);
+
+/**
+ * Комната матча 5 на 5. Сервер авторитетен: клиент шлёт только команды, всё считает MatchSim.
+ * Свободные места занимают боты. Лобби и подбор игроков — Фаза 6.
+ */
+export class MatchRoom extends Room {
+  maxClients = 10;
+  private sim!: MatchSim;
+  private players = new Map<string, Player>();
+  private nextOwner = 1;
+  private loop!: FixedStepLoop;
+  private pendingEvents: ReturnType<MatchSim['drainEvents']> = [];
+  private endedAt: number | null = null;
+
+  onCreate(): void {
+    const slots = HEROES.map((h, i) => ({ heroId: h.id, team: (i < 5 ? 0 : 1) as TeamId, owner: null as number | null, name: h.name }));
+    this.sim = new MatchSim(GAME_MAP, DEFS, slots);
+    this.loop = new FixedStepLoop(TICK_RATE, () => this.tick(), 5);
+    this.setSimulationInterval(() => this.loop.update(performance.now()), 1000 / TICK_RATE);
+    this.onMessage(MSG.command, (client, raw) => this.onCommand(client, raw));
+    this.onMessage(MSG.bye, (client) => { const p = this.players.get(client.sessionId); if (p) p.bye = true; });
+  }
+
+  private tick(): void {
+    this.sim.step();
+    this.pendingEvents.push(...this.sim.drainEvents());
+    const every = Math.round(TICK_RATE / SNAPSHOT_HZ);
+    if (this.sim.tickCount % every !== 0 && this.sim.winner === null) return;
+    const events = this.pendingEvents; this.pendingEvents = [];
+    for (const client of this.clients) {
+      const p = this.players.get(client.sessionId);
+      client.send(MSG.snapshot, encodeSnapshot(this.sim, p?.ack ?? 0, events));
+    }
+    if (this.sim.winner !== null) {
+      if (this.endedAt === null) this.endedAt = Date.now();
+      else if (Date.now() - this.endedAt > 15000) void this.disconnect();
+    }
+  }
+
+  private pickSlot(team: TeamId, wanted: string | undefined): Unit | undefined {
+    const free = this.sim.heroes().filter((h) => h.team === team && (h.owner === null || h.owner === undefined));
+    return free.find((h) => h.heroId === wanted) ?? free[0];
+  }
+
+  private roster(): RosterEntry[] {
+    return this.sim.heroes().map((h) => ({ id: h.id, heroId: h.heroId!, team: h.team as TeamId, owner: h.owner ?? -1, name: h.name }));
+  }
+
+  onJoin(client: Client, options?: { heroId?: string; name?: string }): void {
+    const humans = (t: TeamId) => this.sim.heroes().filter((h) => h.team === t && h.owner != null).length;
+    const team: TeamId = humans(0) <= humans(1) ? 0 : 1;
+    const hero = this.pickSlot(team, options?.heroId) ?? this.pickSlot(team === 0 ? 1 : 0, options?.heroId);
+    if (!hero) { client.leave(4002, 'нет свободных мест'); return; }
+    const owner = this.nextOwner++;
+    hero.owner = owner;
+    const name = cleanName(options?.name);
+    if (name) hero.name = name;
+    this.players.set(client.sessionId, { owner, limiter: new RateLimiter(MAX_COMMANDS_PER_SECOND, MAX_COMMANDS_PER_SECOND * 2, Date.now()), invalid: 0, ack: 0, bye: false });
+    serverStats.joins++;
+    const info: StartInfo = {
+      protocol: PROTOCOL_VERSION, owner,
+      slots: this.sim.heroes().map((h) => ({ heroId: h.heroId!, team: h.team as TeamId, owner: h.owner ?? null, name: h.name })),
+    };
+    client.send(MSG.start, info);
+    this.broadcast(MSG.roster, this.roster());
+  }
+
+  private onCommand(client: Client, raw: unknown): void {
+    const p = this.players.get(client.sessionId);
+    if (!p) return;
+    if (!p.limiter.allow(Date.now())) { serverStats.rateLimited++; return; }
+    const cmd = parseClientCommand(raw);
+    if (!cmd) {
+      serverStats.invalid++;
+      if (++p.invalid > MAX_INVALID) { serverStats.kicked++; client.leave(4001, 'слишком много некорректных команд'); }
+      return;
+    }
+    serverStats.accepted++;
+    p.ack = cmd.seq;
+    this.sim.applyCommand(p.owner, cmd);
+  }
+
+  private release(owner: number): void {
+    const h = this.sim.heroOf(owner);
+    if (h) { h.owner = null; h.moveDir = null; h.moveTarget = null; h.attackTargetId = null; }
+    this.broadcast(MSG.roster, this.roster());
+  }
+
+  async onLeave(client: Client): Promise<void> {
+    const p = this.players.get(client.sessionId);
+    if (!p) return;
+    serverStats.leaves++;
+    const h = this.sim.heroOf(p.owner);
+    if (h) { h.moveDir = null; h.moveTarget = null; } // пока игрок отключён, герой стоит
+    if (!p.bye) {
+      try {
+        const back = await this.allowReconnection(client, RECONNECT_SECONDS);
+        this.players.delete(client.sessionId);
+        this.players.set(back.sessionId, p);
+        serverStats.reconnects++;
+        back.send(MSG.start, { protocol: PROTOCOL_VERSION, owner: p.owner, slots: this.sim.heroes().map((x) => ({ heroId: x.heroId!, team: x.team as TeamId, owner: x.owner ?? null, name: x.name })) } satisfies StartInfo);
+        return;
+      } catch { /* время ожидания истекло */ }
+    }
+    this.players.delete(client.sessionId);
+    this.release(p.owner);
+  }
+}

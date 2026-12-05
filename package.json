@@ -8,6 +8,7 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
+    "start:server": "npm run start -w @legends/game-server",
     "build": "npm run build -w @legends/web",
     "dev:web": "npm run dev -w @legends/web",
     "dev:server": "npm run dev -w @legends/game-server",

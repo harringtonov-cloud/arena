@@ -1,5 +1,4 @@
-import { createHealthServer } from './health';
+import { startServer } from './server';
 
-/** Фаза 1: сервер поднимает только /health. Комнаты Colyseus появятся в фазе 5. */
 const port = Number(process.env.PORT ?? 2567);
-createHealthServer('game-server').listen(port, () => console.log(`game-server: http://localhost:${port}/health`));
+startServer(port).then(() => console.log(`game-server: ws://localhost:${port}  health: http://localhost:${port}/health`)).catch((e) => { console.error(e); process.exit(1); });
