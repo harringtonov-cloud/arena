@@ -52,7 +52,7 @@ export interface ViewOptions { canvas: HTMLCanvasElement; heroId: string; qualit
 
 function buildSlots(playerHero: string): HeroSlot[] {
   const others = HEROES.filter((h) => h.id !== playerHero).map((h) => h.id);
-  const slots: HeroSlot[] = [{ heroId: playerHero, team: 0, owner: PLAYER, name: 'Вы' }];
+  const slots: HeroSlot[] = [{ heroId: playerHero, team: 0, owner: LOCAL_OWNER, name: 'Вы' }];
   others.forEach((id, i) => slots.push({ heroId: id, team: (i < 4 ? 0 : 1) as TeamId, owner: null, name: DEFS[id]!.name }));
   return slots;
 }
