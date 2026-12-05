@@ -3,8 +3,9 @@ import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
 
 const PORT = 4173;
-const srv = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], { cwd: 'apps/web', stdio: 'ignore' });
-const fail = (m) => { console.error('E2E FAIL:', m); srv.kill(); process.exit(1); };
+const srv = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], { cwd: 'apps/web', stdio: 'ignore', detached: true });
+const stop = () => { try { process.kill(-srv.pid); } catch { srv.kill(); } };
+const fail = (m) => { console.error('E2E FAIL:', m); stop(); process.exit(1); };
 try {
   for (let i = 0; i < 40; i++) { try { if ((await fetch(`http://127.0.0.1:${PORT}/`)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 250)); }
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -51,5 +52,5 @@ try {
   const s2 = await page.evaluate(() => window.__legends.stats());
   if (s2.shadows) fail('тени не выключились на low');
   if (errors.length) fail('ошибки в консоли: ' + errors.join(' | '));
-  await browser.close(); srv.kill(); console.log('E2E OK');
+  await browser.close(); stop(); console.log('E2E OK');
 } catch (e) { fail(String(e)); }
