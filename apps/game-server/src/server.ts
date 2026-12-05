@@ -9,7 +9,7 @@ export async function startServer(port: number): Promise<RunningServer> {
   const gameServer = new Server({
     transport: new WebSocketTransport(),
     gracefullyShutdown: false,
-    express: (app) => { app.get('/health', (_req, res) => { res.json({ ok: true, service: 'game-server' }); }); },
+    express: (app) => { app.get('/health', (_req: unknown, res: { json: (b: unknown) => unknown }) => { res.json({ ok: true, service: 'game-server' }); }); },
   });
   gameServer.define('match', MatchRoom);
   await gameServer.listen(port);

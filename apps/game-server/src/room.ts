@@ -18,7 +18,7 @@ const cleanName = (n: unknown): string => String(typeof n === 'string' ? n : '')
  * Свободные места занимают боты. Лобби и подбор игроков — Фаза 6.
  */
 export class MatchRoom extends Room {
-  maxClients = 10;
+  override maxClients = 10;
   private sim!: MatchSim;
   private players = new Map<string, Player>();
   private nextOwner = 1;
@@ -26,7 +26,7 @@ export class MatchRoom extends Room {
   private pendingEvents: ReturnType<MatchSim['drainEvents']> = [];
   private endedAt: number | null = null;
 
-  onCreate(): void {
+  override onCreate(): void {
     const slots = HEROES.map((h, i) => ({ heroId: h.id, team: (i < 5 ? 0 : 1) as TeamId, owner: null as number | null, name: h.name }));
     this.sim = new MatchSim(GAME_MAP, DEFS, slots);
     this.loop = new FixedStepLoop(TICK_RATE, () => this.tick(), 5);
@@ -60,7 +60,7 @@ export class MatchRoom extends Room {
     return this.sim.heroes().map((h) => ({ id: h.id, heroId: h.heroId!, team: h.team as TeamId, owner: h.owner ?? -1, name: h.name }));
   }
 
-  onJoin(client: Client, options?: { heroId?: string; name?: string }): void {
+  override onJoin(client: Client, options?: { heroId?: string; name?: string }): void {
     const humans = (t: TeamId) => this.sim.heroes().filter((h) => h.team === t && h.owner != null).length;
     const team: TeamId = humans(0) <= humans(1) ? 0 : 1;
     const hero = this.pickSlot(team, options?.heroId) ?? this.pickSlot(team === 0 ? 1 : 0, options?.heroId);
@@ -100,7 +100,7 @@ export class MatchRoom extends Room {
     this.broadcast(MSG.roster, this.roster());
   }
 
-  async onLeave(client: Client): Promise<void> {
+  override async onLeave(client: Client): Promise<void> {
     const p = this.players.get(client.sessionId);
     if (!p) return;
     serverStats.leaves++;
