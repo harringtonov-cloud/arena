@@ -10,6 +10,8 @@ const CLAIM_SECONDS = 25;
 
 /** Матч из лобби: места закреплены за игроками по билетам; кто не пришёл за 25 с — заменяется ботом. */
 export class GameRoom extends MatchRoom {
+  // Пока никто законно не вошёл, комната не закрывается (иначе подделка билета опустошила бы её). Закрытие по таймеру ниже.
+  override autoDispose = false;
   private tickets = new Map<string, { owner: number; claimed: boolean }>();
 
   protected override makeSlots(options?: unknown): HeroSlot[] {
@@ -33,6 +35,7 @@ export class GameRoom extends MatchRoom {
     super.onCreate(options);
     this.clock.setTimeout(() => {
       for (const t of this.tickets.values()) if (!t.claimed) this.release(t.owner);
+      if (![...this.tickets.values()].some((t) => t.claimed)) void this.disconnect(); // никто не пришёл
     }, CLAIM_SECONDS * 1000);
   }
 
@@ -40,6 +43,7 @@ export class GameRoom extends MatchRoom {
     const t = options?.ticket ? this.tickets.get(options.ticket) : undefined;
     if (!t || t.claimed) { client.leave(4003, 'недействительный билет'); return; }
     t.claimed = true;
+    this.autoDispose = true;
     this.bind(client, t.owner);
   }
 }
