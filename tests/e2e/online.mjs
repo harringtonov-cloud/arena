@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 
 const SPORT = 2599, WPORT = 4174;
 const game = spawn('npx', ['tsx', 'apps/game-server/src/index.ts'], { env: { ...process.env, PORT: String(SPORT) }, stdio: 'inherit' });
-const web = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(WPORT), '--strictPort'], { cwd: 'apps/web', stdio: 'ignore' });
+const web = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(WPORT), '--strictPort'], { cwd: 'apps/web', stdio: 'inherit' });
 const stop = () => { game.kill(); web.kill(); };
 const fail = (m) => { console.error('ONLINE E2E FAIL:', m); stop(); process.exit(1); };
 const waitHttp = async (u) => { for (let i = 0; i < 80; i++) { try { if ((await fetch(u)).ok) return; } catch {} await new Promise((r) => setTimeout(r, 250)); } throw new Error('не поднялся ' + u); };
