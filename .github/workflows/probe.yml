@@ -1,0 +1,18 @@
+name: probe
+on: workflow_dispatch
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - run: |
+          cd node_modules
+          echo "== colyseus pkg"; cat colyseus/package.json | grep -E '"(main|types|version|exports)"' ; ls colyseus/build | head -20
+          echo "== colyseus index.d.ts"; cat colyseus/build/index.d.ts | head -60
+          echo "== core Room.d.ts"; grep -nE "onJoin|onLeave|onCreate|onAuth|allowReconnection|setSimulationInterval|broadcast\(|send\(|maxClients|autoDispose|setState|setPatchRate|setSeatReservationTime|onMessage|disconnect\(|state" @colyseus/core/build/Room.d.ts | head -60
+          echo "== Server.d.ts"; cat @colyseus/core/build/Server.d.ts | head -70
+          echo "== ws-transport"; cat @colyseus/ws-transport/build/WebSocketTransport.d.ts | head -40
+          echo "== sdk"; ls @colyseus/sdk/build | head; grep -nE "class Client|joinOrCreate|reconnect|consumeSeatReservation" @colyseus/sdk/build/Client.d.ts | head -20; grep -nE "onMessage|send\(|onLeave|reconnectionToken|onError|leave\(" @colyseus/sdk/build/Room.d.ts | head -20
