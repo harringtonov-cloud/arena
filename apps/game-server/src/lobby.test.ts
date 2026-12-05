@@ -58,21 +58,15 @@ describe('лобби и подбор', () => {
     a.game!.send(MSG.bye, {}); await a.game!.leave(); await a.lobby.leave(); await b.lobby.leave();
   }, 30000);
 
-  it('чужой/подделанный билет не пускает в матч', async () => {
+  it('чужой/подделанный и повторно использованный билет не пускают в матч', async () => {
     const a = await enter('Вика', 'orven');
     await until(() => a.matched !== null);
-    let left = false;
-    const client = new Client(`ws://127.0.0.1:${port}`);
-    const room = await client.joinById(a.matched!.matchId, { ticket: 'подделка' });
-    room.onLeave(() => { left = true; });
-    await until(() => left, 5000);
-    expect(left).toBe(true);
+    const rejected = async (ticket: string) => {
+      try { const r = await new Client(`ws://127.0.0.1:${port}`).joinById(a.matched!.matchId, { ticket }); await r.leave(); return false; } catch { return true; }
+    };
+    expect(await rejected('подделка')).toBe(true);
     await toGame(a); await until(() => a.start !== null);
-    // повторное использование билета тоже запрещено
-    let left2 = false;
-    const room2 = await new Client(`ws://127.0.0.1:${port}`).joinById(a.matched!.matchId, { ticket: a.matched!.ticket });
-    room2.onLeave(() => { left2 = true; });
-    await until(() => left2, 5000);
+    expect(await rejected(a.matched!.ticket)).toBe(true); // билет уже использован
     a.game!.send(MSG.bye, {}); await a.game!.leave(); await a.lobby.leave();
   }, 30000);
 
