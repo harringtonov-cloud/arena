@@ -1,17 +1,17 @@
 import { Room, type Client } from 'colyseus';
-import { FixedStepLoop, MatchSim, RateLimiter, type Unit } from '@legends/game-core';
+import { FixedStepLoop, MatchSim, RateLimiter, type HeroSlot, type Unit } from '@legends/game-core';
 import { GAME_MAP, HEROES } from '@legends/game-data';
 import { MAX_COMMANDS_PER_SECOND, TICK_RATE, parseClientCommand, type TeamId } from '@legends/shared';
 import { MSG, PROTOCOL_VERSION, RECONNECT_SECONDS, SNAPSHOT_HZ, encodeSnapshot, type RosterEntry, type StartInfo } from '@legends/networking';
 
-const DEFS = Object.fromEntries(HEROES.map((h) => [h.id, h]));
+export const DEFS = Object.fromEntries(HEROES.map((h) => [h.id, h]));
 const MAX_INVALID = 40;
 
 /** Счётчики для тестов и мониторинга. */
 export const serverStats = { accepted: 0, rateLimited: 0, invalid: 0, kicked: 0, joins: 0, leaves: 0, reconnects: 0 };
 
 interface Player { owner: number; limiter: RateLimiter; invalid: number; ack: number; bye: boolean }
-const cleanName = (n: unknown): string => String(typeof n === 'string' ? n : '').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 14);
+export const cleanName = (n: unknown): string => String(typeof n === 'string' ? n : '').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 14);
 
 /**
  * Комната матча 5 на 5. Сервер авторитетен: клиент шлёт только команды, всё считает MatchSim.
@@ -19,16 +19,20 @@ const cleanName = (n: unknown): string => String(typeof n === 'string' ? n : '')
  */
 export class MatchRoom extends Room {
   override maxClients = 10;
-  private sim!: MatchSim;
-  private players = new Map<string, Player>();
-  private nextOwner = 1;
+  protected sim!: MatchSim;
+  protected players = new Map<string, Player>();
+  protected nextOwner = 1;
   private loop!: FixedStepLoop;
   private pendingEvents: ReturnType<MatchSim['drainEvents']> = [];
   private endedAt: number | null = null;
 
-  override onCreate(): void {
-    const slots = HEROES.map((h, i) => ({ heroId: h.id, team: (i < 5 ? 0 : 1) as TeamId, owner: null as number | null, name: h.name }));
-    this.sim = new MatchSim(GAME_MAP, DEFS, slots);
+  /** Расстановка героев. По умолчанию все 10 — боты (свободная комната `match`). */
+  protected makeSlots(_options?: unknown): HeroSlot[] {
+    return HEROES.map((h, i) => ({ heroId: h.id, team: (i < 5 ? 0 : 1) as TeamId, owner: null as number | null, name: h.name }));
+  }
+
+  override onCreate(options?: unknown): void {
+    this.sim = new MatchSim(GAME_MAP, DEFS, this.makeSlots(options));
     this.loop = new FixedStepLoop(TICK_RATE, () => this.tick(), 5);
     this.setSimulationInterval(() => this.loop.update(performance.now()), 1000 / TICK_RATE);
     this.onMessage(MSG.command, (client, raw) => this.onCommand(client, raw));
@@ -70,6 +74,11 @@ export class MatchRoom extends Room {
     hero.moveDir = null; hero.moveTarget = null; hero.attackTargetId = null; hero.retreat = false; // сбрасываем намерения бота
     const name = cleanName(options?.name);
     if (name) hero.name = name;
+    this.bind(client, owner);
+  }
+
+  /** Привязывает клиента к герою-владельцу: лимитер, стартовое сообщение, состав. */
+  protected bind(client: Client, owner: number): void {
     this.players.set(client.sessionId, { owner, limiter: new RateLimiter(MAX_COMMANDS_PER_SECOND, MAX_COMMANDS_PER_SECOND * 2, Date.now()), invalid: 0, ack: 0, bye: false });
     serverStats.joins++;
     const info: StartInfo = {
@@ -95,7 +104,7 @@ export class MatchRoom extends Room {
     this.sim.applyCommand(p.owner, cmd);
   }
 
-  private release(owner: number): void {
+  protected release(owner: number): void {
     const h = this.sim.heroOf(owner);
     if (h) { h.owner = null; h.moveDir = null; h.moveTarget = null; h.attackTargetId = null; }
     this.broadcast(MSG.roster, this.roster());
