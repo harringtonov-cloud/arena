@@ -11,7 +11,7 @@ import type { Pool } from '../core/db';
 import { AttemptLimiter } from '../core/ratelimit';
 import { AppError } from '../core/validation';
 
-export interface ApiConfig { jwtSecret: string; internalKey: string; corsOrigin: string }
+export interface ApiConfig { jwtSecret: string; internalKey: string; corsOrigin: string; registerPerMinute?: number }
 const CONFIG = 'CONFIG';
 type Req = { headers: Record<string, string | undefined>; ip?: string; account?: AccessClaims };
 
@@ -33,8 +33,8 @@ class AuthGuard implements CanActivate {
 @Controller('auth')
 class AuthController {
   private readonly loginRl = loginLimiter();
-  private readonly regRl = new AttemptLimiter(5, 60_000);
-  constructor(@Inject(AccountsService) private readonly accounts: AccountsService) {}
+  private readonly regRl: AttemptLimiter;
+  constructor(@Inject(AccountsService) private readonly accounts: AccountsService, @Inject(CONFIG) cfg: ApiConfig) { this.regRl = new AttemptLimiter(cfg.registerPerMinute ?? 5, 60_000); }
   @Post('register') @HttpCode(201)
   async register(@Body() b: { nickname?: unknown; password?: unknown }, @Req() req: Req) {
     if (!this.regRl.take(req.ip ?? '?')) throw new AppError(429, 'too_many', 'Слишком много попыток, подождите минуту');

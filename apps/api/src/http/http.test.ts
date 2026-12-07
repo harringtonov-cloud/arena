@@ -12,7 +12,7 @@ describe.skipIf(!URL)('HTTP API (Nest + PostgreSQL)', { timeout: 30_000 }, () =>
   let app: INestApplication; let pool: Pool; let base: string;
   beforeAll(async () => {
     pool = createPool(URL!); await migrate(pool);
-    app = await createApi({ jwtSecret: 'j'.repeat(40), internalKey: KEY, corsOrigin: '*' }, pool);
+    app = await createApi({ jwtSecret: 'j'.repeat(40), internalKey: KEY, corsOrigin: '*', registerPerMinute: 1000 }, pool);
     await app.listen(0, '127.0.0.1');
     base = (await app.getUrl()).replace('[::1]', '127.0.0.1').replace('localhost', '127.0.0.1');
   });
@@ -61,6 +61,19 @@ describe.skipIf(!URL)('HTTP API (Nest + PostgreSQL)', { timeout: 30_000 }, () =>
     const p = await call('GET', `/players/${nick}`);
     expect(p.status).toBe(200); expect(p.json.nickname).toBe(nick); expect(p.json).not.toHaveProperty('id');
     expect((await call('GET', `/players/${uniq()}`)).status).toBe(404);
+  });
+
+  it('массовая регистрация с одного адреса упирается в лимит (429)', async () => {
+    const strict = await createApi({ jwtSecret: 'j'.repeat(40), internalKey: KEY, corsOrigin: '*', registerPerMinute: 3 }, pool);
+    await strict.listen(0, '127.0.0.1');
+    const url = (await strict.getUrl()).replace('[::1]', '127.0.0.1').replace('localhost', '127.0.0.1');
+    const codes: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const r = await fetch(url + '/auth/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ nickname: uniq(), password: 'Надёжный-пароль-1' }) });
+      codes.push(r.status);
+    }
+    await strict.close();
+    expect(codes.slice(0, 3)).toEqual([201, 201, 201]); expect(codes.slice(3).every((c) => c === 429)).toBe(true);
   });
 
   it('перебор пароля упирается в лимит (429)', async () => {
