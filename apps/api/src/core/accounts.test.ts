@@ -57,7 +57,7 @@ describe.skipIf(!URL)('аккаунты (реальный PostgreSQL)', { timeou
     const t2 = await svc.refresh(tokens.refreshToken);
     expect(t2.refreshToken).not.toBe(tokens.refreshToken);
     expect(await code(svc.refresh(tokens.refreshToken))).toBe('refresh_reuse'); // украденный старый токен
-    expect(await code(svc.refresh(t2.refreshToken))).toBe('bad_refresh'); // новый тоже отозван
+    expect(await code(svc.refresh(t2.refreshToken))).toBe('refresh_reuse'); // новый тоже отозван
   });
   it('refresh: мусор и истёкший токен', async () => {
     expect(await code(svc.refresh('мусор'))).toBe('bad_refresh');

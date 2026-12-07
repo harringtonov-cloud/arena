@@ -23,7 +23,7 @@ describe('валидация', () => {
     for (const bad of ['ab', 'a'.repeat(17), 'a b', 'a<b>c', '', 5, null]) expect(code(() => validateNickname(bad))).toBe('bad_nickname');
   });
   it('пароль', () => {
-    expect(code(() => validatePassword('короткий'))).toBe('bad_password');
+    expect(code(() => validatePassword('коротко'))).toBe('bad_password');
     expect(code(() => validatePassword('password'.padEnd(8, '1')))).toBe('ok');
     expect(code(() => validatePassword('12345678'))).toBe('weak_password');
     expect(code(() => validatePassword('Hunter-Hunter', 'hunter-hunter'))).toBe('weak_password');
