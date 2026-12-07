@@ -41,3 +41,12 @@ typescript 7.0.2, vite 8.4.1, react 19.3.1, zustand 5.1.0, @babylonjs/core 9.38.
 - `tryFormMatch` (apps/game-server/src/queue.ts): 10 игроков — матч сразу; иначе по истечении `QUEUE_WAIT_MS` (по умолчанию 20 с) берутся все, места добирают боты. Команды чередуются, повтор героя в команде заменяется.
 - Лобби выдаёт каждому одноразовый билет; `GameRoom` пускает только по билету, неявившихся через 25 с заменяет ботами. Комната не закрывается, пока нет законного входа (подделка билета её не опустошает).
 - Билеты и очередь хранятся в памяти процесса: один экземпляр сервера. Масштабирование на несколько процессов потребует Redis (Фаза 12).
+
+## Фаза 7: аккаунты и база данных
+- `apps/api` (NestJS) + PostgreSQL, схема `legends` (RLS включён, наружу через PostgREST не отдаётся). Миграции: `database/migrations`, раннер с advisory-lock.
+- Пароли: scrypt. Access JWT (HS256, 15 мин, `packages/auth`), refresh — непрозрачный, в БД только sha256; ротация по «семье», повторное использование отозванного токена отзывает всю семью.
+- Эндпоинты: `/auth/{register,login,refresh,logout}`, `/me` (GET/PATCH), `/me/matches`, `/players/:nick`, `/health`, внутренний `POST /internal/matches` (заголовок `x-internal-key`).
+- Игровой сервер проверяет JWT в сообщении `queue` (ник берётся из токена), по окончании матча отправляет отчёт в API (идемпотентно по matchId).
+- Веб: `api.ts` (токены в localStorage, авто-refresh), `Account.tsx` (вход, профиль, история). URL API: `?api=` / localStorage / `VITE_API_URL`.
+- Env API: DATABASE_URL, JWT_SECRET (≥32), INTERNAL_KEY (≥16), CORS_ORIGIN. Env игрового сервера: JWT_SECRET, API_URL, INTERNAL_KEY, ALLOW_GUESTS.
+- Не проверено: e2e через UI с реальным API; реальный Render/Supabase. Друзья перенесены в Фазу 9.
