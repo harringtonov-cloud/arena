@@ -89,7 +89,7 @@ describe.skipIf(!URL)('HTTP API (Nest + PostgreSQL)', { timeout: 30_000 }, () =>
     const id = reg.json.profile.id; const tok = reg.json.tokens.accessToken;
     const body = { matchId: randomUUID(), startedAt: new Date().toISOString(), durationS: 600, winner: 1, players: [{ accountId: id, heroId: 'mirela', team: 1, kills: 1, deaths: 2, gold: 2500, level: 8 }] };
     expect((await call('POST', '/internal/matches', body)).status).toBe(403);
-    expect((await call('POST', '/internal/matches', body, { 'x-internal-key': 'не-тот-ключ-1234567' })).status).toBe(403);
+    expect((await call('POST', '/internal/matches', body, { 'x-internal-key': 'wrong-key-1234567890' })).status).toBe(403);
     const ok = await call('POST', '/internal/matches', body, { 'x-internal-key': KEY });
     expect(ok.json).toEqual({ recorded: true });
     const hist = await call('GET', '/me/matches', undefined, bearer(tok));
