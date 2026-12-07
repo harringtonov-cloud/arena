@@ -7,6 +7,8 @@ import { useState } from 'react';
 import { Arena3D } from './Arena3D';
 import type { Connection } from './net';
 import { Lobby } from './Lobby';
+import { Account } from './Account';
+import { getMe, hasSession } from './api';
 
 const LS = (k: string, d: string) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 const LSset = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* нет хранилища */ } };
@@ -16,13 +18,14 @@ function OnlineGame() {
   const { go } = useUi();
   const [conn, setConn] = useState<Connection | null>(null);
   if (conn) return <Arena3D online={conn} />;
-  return <Lobby url={defaultServer()} nick={LS('nick', 'Игрок')} onStart={setConn} onBack={() => go('menu')} />;
+  return <Lobby url={defaultServer()} nick={LS('nick', 'Игрок')} onNeedLogin={() => go('account')} onStart={setConn} onBack={() => go('menu')} />;
 }
 
 function App() {
   const { screen, go, heroId, pickHero } = useUi();
   if (screen === 'arena3d') return <Arena3D />;
   if (screen === 'online') return <OnlineGame />;
+  if (screen === 'account') return <Account />;
   const box = { minHeight: '100vh', background: `linear-gradient(160deg, ${colors.navy}, ${colors.graphite})`, color: colors.text, fontFamily: 'system-ui, sans-serif', padding: 24 } as const;
   const btn = { background: colors.gold, color: '#1a1405', border: 0, borderRadius: 14, padding: '12px 22px', fontWeight: 700, fontSize: 16 } as const;
   if (screen === 'heroes') {
@@ -46,7 +49,8 @@ function App() {
       <p style={{ color: colors.textMuted }}>Фаза 4: бой, герои, способности (локально с ботами). Сеть — фаза 5.</p>
       <button style={btn} onClick={() => go('arena3d')}>Играть (5 на 5 с ботами)</button>{' '}
       <button style={btn} onClick={() => go('online')}>Онлайн</button>{' '}
-      <button style={btn} onClick={() => go('heroes')}>Герои</button>
+      <button style={btn} onClick={() => go('heroes')}>Герои</button>{' '}
+      <button data-testid="menu-account" style={{ ...btn, background: colors.cyan }} onClick={() => go('account')}>{hasSession() ? 'Профиль' : 'Войти'}</button>
       <div style={{ marginTop: 20, color: colors.textMuted, fontSize: 13 }}>
         Ник: <input defaultValue={LS('nick', 'Игрок')} maxLength={14} onChange={(e) => LSset('nick', e.target.value)} style={{ width: 120 }} />{' '}
         Сервер: <input defaultValue={defaultServer()} onChange={(e) => LSset('server', e.target.value)} style={{ width: 220 }} />

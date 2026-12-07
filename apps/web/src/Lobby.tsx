@@ -4,13 +4,14 @@ import { colors } from '@legends/ui';
 import { HEROES } from '@legends/game-data';
 import { useUi } from './store';
 import { joinGame, type Connection } from './net';
+import { getAccessToken } from './api';
 
 const ROLE_RU: Record<string, string> = { tank: 'Танк', fighter: 'Боец', assassin: 'Убийца', mage: 'Маг', marksman: 'Стрелок', support: 'Поддержка' };
 interface Matched { matchId: string; ticket: string; team: 0 | 1; heroId: string }
 type Phase = 'connecting' | 'idle' | 'queued' | 'joining' | 'error';
 
 /** Лобби: выбор героя, очередь на матч 5 на 5, автоматический вход в матч. */
-export function Lobby({ url, nick, onStart, onBack }: { url: string; nick: string; onStart: (c: Connection) => void; onBack: () => void }) {
+export function Lobby({ url, nick, onStart, onBack, onNeedLogin }: { url: string; nick: string; onStart: (c: Connection) => void; onBack: () => void; onNeedLogin: () => void }) {
   const { heroId, pickHero } = useUi();
   const [phase, setPhase] = useState<Phase>('connecting');
   const [err, setErr] = useState('');
@@ -26,7 +27,11 @@ export function Lobby({ url, nick, onStart, onBack }: { url: string; nick: strin
       room = r;
       if (!alive.current) { void r.leave(); return; }
       lobby.current = r;
-      r.onMessage('lobby', (s: { queued: number; waitLeftMs: number }) => setStatus(s));
+      r.onMessage('lobby', (s: { queued: number; waitLeftMs: number; error?: string }) => {
+        if (s.error === 'login_required') { setErr('На этом сервере нужен аккаунт. Войдите в профиль.'); setPhase('error'); return; }
+        if (s.error === 'bad_token') { setErr('Сессия устарела. Войдите заново.'); setPhase('error'); return; }
+        setStatus(s);
+      });
       r.onMessage('matched', (m: Matched) => {
         setPhase('joining');
         joinGame(client, m.matchId, m.ticket)
@@ -42,10 +47,10 @@ export function Lobby({ url, nick, onStart, onBack }: { url: string; nick: strin
 
   const box = { minHeight: '100vh', background: `linear-gradient(160deg, ${colors.navy}, ${colors.graphite})`, color: colors.text, fontFamily: 'system-ui, sans-serif', padding: 16 } as const;
   const btn = { background: colors.gold, color: '#1a1405', border: 0, borderRadius: 14, padding: '12px 22px', fontWeight: 700, fontSize: 16 } as const;
-  const queue = () => { lobby.current?.send('queue', { heroId, name: nick }); setPhase('queued'); };
+  const queue = async () => { const token = await getAccessToken(); lobby.current?.send('queue', { heroId, name: nick, ...(token ? { token } : {}) }); setPhase('queued'); };
   const cancel = () => { lobby.current?.send('cancel', {}); setPhase('idle'); setStatus(null); };
 
-  if (phase === 'error') return <div style={box}><p style={{ color: colors.danger }}>Ошибка: {err}</p><p style={{ color: colors.textMuted }}>Бесплатный сервер просыпается до минуты — попробуйте ещё раз.</p><button style={btn} onClick={onBack}>← Меню</button></div>;
+  if (phase === 'error') return <div style={box}><p style={{ color: colors.danger }}>Ошибка: {err}</p><p style={{ color: colors.textMuted }}>Бесплатный сервер просыпается до минуты — попробуйте ещё раз.</p><button style={btn} onClick={onBack}>← Меню</button> <button style={{ ...btn, background: colors.cyan }} onClick={onNeedLogin}>Профиль</button></div>;
   return (
     <div style={box}>
       <button style={{ ...btn, padding: '6px 12px' }} onClick={onBack} disabled={phase === 'joining'}>←</button>

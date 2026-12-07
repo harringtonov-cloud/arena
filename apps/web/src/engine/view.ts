@@ -29,7 +29,7 @@ export interface AbilityView { name: string; rank: number; maxRank: number; cd: 
 export interface MeView {
   alive: boolean; respawnIn: number; hp: number; mhp: number; mana: number; mmana: number; shield: number;
   level: number; xp: number; xpNext: number; gold: number; skillPoints: number; kills: number; deaths: number;
-  heroName: string; abilities: AbilityView[]; passive: string;
+  heroName: string; nick: string; abilities: AbilityView[]; passive: string;
 }
 export interface ViewStats {
   quality: QualityLevel; fps: number; shadows: boolean; particles: number; webgl2: boolean;
@@ -268,7 +268,7 @@ export function createGameView(opts: ViewOptions): GameView {
       alive: h.alive, respawnIn: h.alive ? 0 : Math.max(0, h.respawnAt - sim.time),
       hp: h.hp, mhp: h.mhp, mana: h.mana, mmana: h.mmana, shield: h.shield,
       level: h.level, xp: h.xp, xpNext: xpToNext(h.level), gold: h.gold, skillPoints: h.skillPoints, kills: h.kills, deaths: h.deaths,
-      heroName: def.name, passive: `${def.passive.name}: ${def.passive.description}`,
+      heroName: def.name, nick: h.name, passive: `${def.passive.name}: ${def.passive.description}`,
       abilities: def.abilities.map((a, i) => {
         const rank = h.ranks[i as 0]!;
         const cdArr = a.cooldown;
