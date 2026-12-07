@@ -11,6 +11,7 @@ export default defineConfig({
       '@legends/game-data': src('game-data'),
       '@legends/networking': src('networking'),
       '@legends/ui': src('ui'),
+      '@legends/auth': src('auth'),
     },
   },
   test: { include: ['packages/**/*.test.ts', 'apps/**/*.test.ts'], environment: 'node' },

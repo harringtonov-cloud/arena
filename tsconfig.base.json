@@ -18,7 +18,8 @@
       "@legends/game-core": ["./packages/game-core/src/index.ts"],
       "@legends/game-data": ["./packages/game-data/src/index.ts"],
       "@legends/networking": ["./packages/networking/src/index.ts"],
-      "@legends/ui": ["./packages/ui/src/index.ts"]
+      "@legends/ui": ["./packages/ui/src/index.ts"],
+      "@legends/auth": ["./packages/auth/src/index.ts"]
     }
   }
 }

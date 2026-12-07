@@ -1,6 +1,19 @@
 {
-  "name": "@legends/api", "version": "0.1.0", "private": true, "type": "module",
-  "scripts": { "dev": "tsx watch src/index.ts", "start": "tsx src/index.ts" },
-  "dependencies": { "@legends/shared": "*", "pg": "^8.23.1" },
-  "devDependencies": { "tsx": "^4.23.15" }
+  "name": "@legends/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@legends/shared": "*",
+    "pg": "^8.23.1",
+    "@legends/auth": "*"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15",
+    "@types/pg": "^8.11.0"
+  }
 }
