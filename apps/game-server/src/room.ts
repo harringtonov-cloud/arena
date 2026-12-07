@@ -20,11 +20,14 @@ export const cleanName = (n: unknown): string => String(typeof n === 'string' ? 
 export class MatchRoom extends Room {
   override maxClients = 10;
   protected sim!: MatchSim;
+  protected get matchSim(): MatchSim { return this.sim; }
   protected players = new Map<string, Player>();
   protected nextOwner = 1;
   private loop!: FixedStepLoop;
   private pendingEvents: ReturnType<MatchSim['drainEvents']> = [];
   private endedAt: number | null = null;
+  /** Вызывается один раз при завершении матча (победитель определён). */
+  protected onMatchEnd(): void {}
 
   /** Расстановка героев. По умолчанию все 10 — боты (свободная комната `match`). */
   protected makeSlots(_options?: unknown): HeroSlot[] {
@@ -50,7 +53,7 @@ export class MatchRoom extends Room {
       client.send(MSG.snapshot, encodeSnapshot(this.sim, p?.ack ?? 0, events));
     }
     if (this.sim.winner !== null) {
-      if (this.endedAt === null) this.endedAt = Date.now();
+      if (this.endedAt === null) { this.endedAt = Date.now(); this.onMatchEnd(); }
       else if (Date.now() - this.endedAt > 15000) void this.disconnect();
     }
   }

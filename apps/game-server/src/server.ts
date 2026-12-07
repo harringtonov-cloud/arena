@@ -4,11 +4,15 @@ import { MatchRoom } from './room';
 import { GameRoom } from './game';
 import { LobbyRoom } from './lobby';
 import type { QueueConfig } from './queue';
+import { gameServerConfig } from './config';
+import type { ReportConfig } from './report';
 
 export interface RunningServer { gameServer: Server; port: number; close(): Promise<void> }
 
 /** Запускает игровой сервер: комната `match` и /health на том же порту. */
-export async function startServer(port: number, queue: Partial<Omit<QueueConfig, 'heroIds'>> = {}): Promise<RunningServer> {
+export interface ServerAuth { jwtSecret?: string; report?: ReportConfig; allowGuests?: boolean }
+export async function startServer(port: number, queue: Partial<Omit<QueueConfig, 'heroIds'>> = {}, auth: ServerAuth = {}): Promise<RunningServer> {
+  gameServerConfig.jwtSecret = auth.jwtSecret; gameServerConfig.report = auth.report; gameServerConfig.allowGuests = auth.allowGuests ?? true;
   const gameServer = new Server({
     transport: new WebSocketTransport(),
     gracefullyShutdown: false,

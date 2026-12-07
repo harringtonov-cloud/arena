@@ -1,9 +1,25 @@
 {
-  "name": "@legends/game-server", "version": "0.1.0", "private": true, "type": "module",
-  "scripts": { "dev": "tsx watch src/index.ts", "start": "tsx src/index.ts" },
-  "dependencies": {
-    "@legends/shared": "*", "@legends/game-core": "*", "@legends/game-data": "*", "@legends/networking": "*",
-    "colyseus": "^0.18.12", "@colyseus/core": "^0.18.30", "@colyseus/ws-transport": "^0.18.5", "@colyseus/schema": "^5.0.52"
+  "name": "@legends/game-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts"
   },
-  "devDependencies": { "tsx": "^4.23.15", "@colyseus/sdk": "^0.18.10" }
+  "dependencies": {
+    "@legends/shared": "*",
+    "@legends/game-core": "*",
+    "@legends/game-data": "*",
+    "@legends/networking": "*",
+    "colyseus": "^0.18.12",
+    "@colyseus/core": "^0.18.30",
+    "@colyseus/ws-transport": "^0.18.5",
+    "@colyseus/schema": "^5.0.52",
+    "@legends/auth": "*"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15",
+    "@colyseus/sdk": "^0.18.10"
+  }
 }

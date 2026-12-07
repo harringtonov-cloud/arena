@@ -3,6 +3,8 @@ import { randomBytes } from 'node:crypto';
 import { HEROES } from '@legends/game-data';
 import { DEFAULT_QUEUE, queueStatus, tryFormMatch, type QueueConfig, type QueueEntry } from './queue';
 import { cleanName } from './room';
+import { verifyAccessToken } from '@legends/auth';
+import { gameServerConfig } from './config';
 import type { GameOptions } from './game';
 
 export const LOBBY_MSG = { queue: 'queue', cancel: 'cancel', status: 'lobby', matched: 'matched' } as const;
@@ -18,11 +20,17 @@ export class LobbyRoom extends Room {
 
   override onCreate(options?: Partial<Omit<QueueConfig, 'heroIds'>>): void {
     this.cfg = { ...this.cfg, ...options };
-    this.onMessage(LOBBY_MSG.queue, (client, m: { heroId?: unknown; name?: unknown }) => {
+    this.onMessage(LOBBY_MSG.queue, async (client, m: { heroId?: unknown; name?: unknown; token?: unknown }) => {
+      let accountId: string | undefined; let nick = cleanName(m?.name);
+      if (typeof m?.token === 'string' && m.token && gameServerConfig.jwtSecret) {
+        const claims = await verifyAccessToken(gameServerConfig.jwtSecret, m.token);
+        if (!claims) { client.send(LOBBY_MSG.status, { error: 'bad_token', queued: 0, waitLeftMs: 0 }); return; }
+        accountId = claims.sub; nick = claims.nick;
+      } else if (!gameServerConfig.allowGuests) { client.send(LOBBY_MSG.status, { error: 'login_required', queued: 0, waitLeftMs: 0 }); return; }
       const heroId = typeof m?.heroId === 'string' ? m.heroId : '';
       if (!this.queue.has(client.sessionId)) lobbyStats.queued++;
       const prev = this.queue.get(client.sessionId);
-      this.queue.set(client.sessionId, { id: client.sessionId, name: cleanName(m?.name) || 'Игрок', heroId, since: prev?.since ?? Date.now() });
+      this.queue.set(client.sessionId, { id: client.sessionId, name: nick || 'Игрок', heroId, since: prev?.since ?? Date.now(), ...(accountId ? { accountId } : {}) });
     });
     this.onMessage(LOBBY_MSG.cancel, (client) => { this.queue.delete(client.sessionId); });
     this.setSimulationInterval(() => void this.step(), 250);

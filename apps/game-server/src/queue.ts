@@ -1,7 +1,7 @@
 import type { TeamId } from '@legends/shared';
 
-export interface QueueEntry { id: string; name: string; heroId: string; since: number }
-export interface PlannedPlayer { id: string; name: string; heroId: string; team: TeamId }
+export interface QueueEntry { id: string; name: string; heroId: string; since: number; accountId?: string }
+export interface PlannedPlayer { id: string; name: string; heroId: string; team: TeamId; accountId?: string }
 export interface QueueConfig { queueWaitMs: number; minPlayers: number; heroIds: readonly string[]; matchSize: number }
 export const DEFAULT_QUEUE: Omit<QueueConfig, 'heroIds'> = { queueWaitMs: 20000, minPlayers: 1, matchSize: 10 };
 
@@ -22,7 +22,7 @@ export function tryFormMatch(entries: readonly QueueEntry[], now: number, cfg: Q
     let hero = e.heroId;
     if (!cfg.heroIds.includes(hero) || used[team].has(hero)) hero = cfg.heroIds.find((h) => !used[team].has(h)) ?? cfg.heroIds[0]!;
     used[team].add(hero);
-    return { id: e.id, name: e.name, heroId: hero, team };
+    return { id: e.id, name: e.name, heroId: hero, team, ...(e.accountId ? { accountId: e.accountId } : {}) };
   });
   return { players };
 }
