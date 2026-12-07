@@ -1,8 +1,12 @@
-import { createServer } from 'node:http';
+import { createApi } from './http/app';
+import { createPool, migrate } from './core/db';
 
-/** Фаза 1: API поднимает только /health. NestJS, PostgreSQL и JWT — фаза 7. */
+const need = (k: string): string => { const v = process.env[k]; if (!v) { console.error(`Не задана переменная окружения ${k}`); process.exit(1); } return v; };
+
+const pool = createPool(need('DATABASE_URL'));
+const applied = await migrate(pool);
+if (applied.length) console.log('миграции применены:', applied.join(', '));
+const app = await createApi({ jwtSecret: need('JWT_SECRET'), internalKey: need('INTERNAL_KEY'), corsOrigin: process.env.CORS_ORIGIN ?? '*' }, pool);
 const port = Number(process.env.PORT ?? 3000);
-createServer((req, res) => {
-  if (req.url === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"ok":true,"service":"api"}'); return; }
-  res.writeHead(404).end();
-}).listen(port, () => console.log(`api: http://localhost:${port}/health`));
+await app.listen(port, '0.0.0.0');
+console.log(`api: http://localhost:${port}/health`);

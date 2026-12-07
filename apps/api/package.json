@@ -10,7 +10,12 @@
   "dependencies": {
     "@legends/shared": "*",
     "pg": "^8.23.1",
-    "@legends/auth": "*"
+    "@legends/auth": "*",
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/core": "^12.6.3",
+    "@nestjs/platform-express": "^12.6.3",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
   },
   "devDependencies": {
     "tsx": "^4.23.15",

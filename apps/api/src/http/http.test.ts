@@ -1,0 +1,86 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import { createPool, migrate, type Pool } from '../core/db';
+import { createApi } from './app';
+
+const URL = process.env.TEST_DATABASE_URL;
+const KEY = 'internal-key-1234567890';
+const uniq = () => 'H' + randomUUID().replace(/-/g, '').slice(0, 10);
+
+describe.skipIf(!URL)('HTTP API (Nest + PostgreSQL)', { timeout: 30_000 }, () => {
+  let app: INestApplication; let pool: Pool; let base: string;
+  beforeAll(async () => {
+    pool = createPool(URL!); await migrate(pool);
+    app = await createApi({ jwtSecret: 'j'.repeat(40), internalKey: KEY, corsOrigin: '*' }, pool);
+    await app.listen(0, '127.0.0.1');
+    base = (await app.getUrl()).replace('[::1]', '127.0.0.1').replace('localhost', '127.0.0.1');
+  });
+  afterAll(async () => { await app?.close(); await pool?.end(); });
+  const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
+    const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const text = await r.text();
+    return { status: r.status, json: text ? JSON.parse(text) : null };
+  };
+  const bearer = (t: string) => ({ authorization: `Bearer ${t}` });
+
+  it('health', async () => { expect((await call('GET', '/health')).json).toEqual({ ok: true, service: 'api' }); });
+
+  it('полный путь: регистрация → профиль → правка → вход → refresh → выход', async () => {
+    const nick = uniq();
+    const reg = await call('POST', '/auth/register', { nickname: nick, password: 'Надёжный-пароль-1' });
+    expect(reg.status).toBe(201);
+    const { tokens } = reg.json;
+    const me = await call('GET', '/me', undefined, bearer(tokens.accessToken));
+    expect(me.status).toBe(200); expect(me.json.nickname).toBe(nick); expect(me.json).not.toHaveProperty('password_hash');
+    const patched = await call('PATCH', '/me', { avatar: 'a5' }, bearer(tokens.accessToken));
+    expect(patched.json.avatar).toBe('a5');
+    const login = await call('POST', '/auth/login', { nickname: nick, password: 'Надёжный-пароль-1' });
+    expect(login.status).toBe(200);
+    const ref = await call('POST', '/auth/refresh', { refreshToken: login.json.tokens.refreshToken });
+    expect(ref.status).toBe(200); expect(ref.json.tokens.refreshToken).not.toBe(login.json.tokens.refreshToken);
+    expect((await call('POST', '/auth/logout', { refreshToken: ref.json.tokens.refreshToken })).status).toBe(204);
+    expect((await call('POST', '/auth/refresh', { refreshToken: ref.json.tokens.refreshToken })).status).toBe(401);
+  });
+
+  it('ошибки: неверные данные 400, занятый ник 409, неверный пароль 401, без токена 401, подделка токена 401', async () => {
+    const nick = uniq();
+    expect((await call('POST', '/auth/register', { nickname: 'a', password: 'Надёжный-пароль-1' })).status).toBe(400);
+    expect((await call('POST', '/auth/register', {})).status).toBe(400);
+    await call('POST', '/auth/register', { nickname: nick, password: 'Надёжный-пароль-1' });
+    const dup = await call('POST', '/auth/register', { nickname: nick, password: 'Надёжный-пароль-1' });
+    expect(dup.status).toBe(409); expect(dup.json.error.code).toBe('nickname_taken');
+    expect((await call('POST', '/auth/login', { nickname: nick, password: 'неверный-пароль' })).status).toBe(401);
+    expect((await call('GET', '/me')).status).toBe(401);
+    expect((await call('GET', '/me', undefined, bearer('a.b.c'))).status).toBe(401);
+    expect((await call('GET', '/unknown')).status).toBe(404);
+  });
+
+  it('публичный профиль не раскрывает id', async () => {
+    const nick = uniq(); await call('POST', '/auth/register', { nickname: nick, password: 'Надёжный-пароль-1' });
+    const p = await call('GET', `/players/${nick}`);
+    expect(p.status).toBe(200); expect(p.json.nickname).toBe(nick); expect(p.json).not.toHaveProperty('id');
+    expect((await call('GET', `/players/${uniq()}`)).status).toBe(404);
+  });
+
+  it('перебор пароля упирается в лимит (429)', async () => {
+    const nick = uniq(); await call('POST', '/auth/register', { nickname: nick, password: 'Надёжный-пароль-1' });
+    const codes: number[] = [];
+    for (let i = 0; i < 13; i++) codes.push((await call('POST', '/auth/login', { nickname: nick, password: 'не-тот-' + i })).status);
+    expect(codes.slice(0, 10).every((c) => c === 401)).toBe(true);
+    expect(codes.slice(10).every((c) => c === 429)).toBe(true);
+  });
+
+  it('внутренний эндпоинт результата матча: нужен ключ, запись видна в истории', async () => {
+    const reg = await call('POST', '/auth/register', { nickname: uniq(), password: 'Надёжный-пароль-1' });
+    const id = reg.json.profile.id; const tok = reg.json.tokens.accessToken;
+    const body = { matchId: randomUUID(), startedAt: new Date().toISOString(), durationS: 600, winner: 1, players: [{ accountId: id, heroId: 'mirela', team: 1, kills: 1, deaths: 2, gold: 2500, level: 8 }] };
+    expect((await call('POST', '/internal/matches', body)).status).toBe(403);
+    expect((await call('POST', '/internal/matches', body, { 'x-internal-key': 'не-тот-ключ-1234567' })).status).toBe(403);
+    const ok = await call('POST', '/internal/matches', body, { 'x-internal-key': KEY });
+    expect(ok.json).toEqual({ recorded: true });
+    const hist = await call('GET', '/me/matches', undefined, bearer(tok));
+    expect(hist.json).toHaveLength(1); expect(hist.json[0]).toMatchObject({ heroId: 'mirela', won: true });
+    expect((await call('GET', '/me', undefined, bearer(tok))).json.stats.wins).toBe(1);
+  });
+});
