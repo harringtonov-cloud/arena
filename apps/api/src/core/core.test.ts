@@ -24,7 +24,7 @@ describe('валидация', () => {
   });
   it('пароль', () => {
     expect(code(() => validatePassword('коротко'))).toBe('bad_password');
-    expect(code(() => validatePassword('password'.padEnd(8, '1')))).toBe('ok');
+    expect(code(() => validatePassword('password'))).toBe('weak_password'); expect(code(() => validatePassword('Хорошо-и-длинно'))).toBe('ok');
     expect(code(() => validatePassword('12345678'))).toBe('weak_password');
     expect(code(() => validatePassword('Hunter-Hunter', 'hunter-hunter'))).toBe('weak_password');
     expect(code(() => validatePassword('x'.repeat(129)))).toBe('bad_password');
