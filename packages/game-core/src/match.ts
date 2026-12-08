@@ -1,5 +1,5 @@
 import {
-  TICK_RATE, type AbilityDef, type AbilityEffect, type ClientCommand, type DamageType, type HeroCombatDef, type LaneId, type TeamId, type Vec2,
+  TICK_RATE, type AbilityDef, type AbilityEffect, type ClientCommand, type DamageType, type HeroCombatDef, type ItemDef, type LaneId, type PassiveMods, MAX_ITEMS, SELL_RATIO, SHOP_RADIUS, type TeamId, type Vec2,
 } from '@legends/shared';
 import { distance, moveTowards } from './vec';
 import { distToSegment, pointAtDistance, polylineLength } from './geometry';
@@ -30,7 +30,7 @@ export class MatchSim {
   private paths: Record<TeamId, Record<LaneId, Vec2[]>>;
   private pathLen: Record<LaneId, number>;
 
-  constructor(readonly map: MapLike, readonly defs: Readonly<Record<string, HeroCombatDef>>, slots: readonly HeroSlot[]) {
+  constructor(readonly map: MapLike, readonly defs: Readonly<Record<string, HeroCombatDef>>, slots: readonly HeroSlot[], readonly itemDefs: Readonly<Record<string, ItemDef>> = {}) {
     this.world = { obstacles: map.obstacles, width: map.size.width, height: map.size.height };
     const lane = (id: LaneId) => map.lanes.find((l) => l.id === id)!.path;
     const rev = (p: Vec2[]) => [...p].reverse();
@@ -55,7 +55,7 @@ export class MatchSim {
       moveTarget: null, moveDir: null, attackTargetId: null, nextAttackAt: 0,
       stunUntil: 0, slowUntil: 0, slowFactor: 0, buffUntil: 0, buffFactor: 0, shield: 0, shieldUntil: 0,
       bountyGold: 0, bountyXp: 0, level: 1, xp: 0, gold: 0, skillPoints: 0, ranks: [0, 0, 0, 0], cds: [0, 0, 0, 0],
-      mods: {}, kills: 0, deaths: 0, retreat: false,
+      mods: {}, items: [], shopping: false, kills: 0, deaths: 0, retreat: false,
     };
   }
   private addUnit(u: Unit): Unit { this.units.push(u); this.byId.set(u.id, u); return u; }
@@ -86,21 +86,30 @@ export class MatchSim {
     if (!def) throw new Error(`неизвестный герой ${s.heroId}`);
     const spawn = this.map.spawns[s.team][index % this.map.spawns[s.team].length]!;
     const u = this.base('hero', s.team, s.name, spawn);
-    Object.assign(u, { heroId: s.heroId, owner: s.owner, slotIndex: index, radius: 0.8, skillPoints: 1, mods: def.passive.mods, facing: s.team === 0 ? -Math.PI / 4 : (3 * Math.PI) / 4 });
+    Object.assign(u, { heroId: s.heroId, owner: s.owner, slotIndex: index, radius: 0.8, skillPoints: 1, facing: s.team === 0 ? -Math.PI / 4 : (3 * Math.PI) / 4 });
     this.recompute(u, true);
     return u;
   }
 
   /** Пересчёт характеристик героя по уровню и пассивке. При повышении уровня добавляет прирост к текущим ЗДР/мане. */
   private recompute(h: Unit, fill = false): void {
-    const def = this.defs[h.heroId!]!, L = h.level - 1, m = h.mods;
-    const mhp = (def.stats.hp + def.growth.hp * L) * (1 + (m.hpPct ?? 0));
-    const mmana = def.stats.mana + def.growth.mana * L;
+    const def = this.defs[h.heroId!]!, L = h.level - 1;
+    const m: PassiveMods = { ...def.passive.mods };
+    let fHp = 0, fMana = 0, fAtk = 0;
+    for (const id of h.items) {
+      const it = this.itemDefs[id];
+      if (!it) continue;
+      for (const [k, v] of Object.entries(it.mods ?? {})) (m as Record<string, number>)[k] = ((m as Record<string, number>)[k] ?? 0) + (v as number);
+      fHp += it.flat?.hp ?? 0; fMana += it.flat?.mana ?? 0; fAtk += it.flat?.attack ?? 0;
+    }
+    h.mods = m;
+    const mhp = (def.stats.hp + def.growth.hp * L + fHp) * (1 + (m.hpPct ?? 0));
+    const mmana = def.stats.mana + def.growth.mana * L + fMana;
     const dh = mhp - h.mhp, dm = mmana - h.mmana;
     h.mhp = mhp; h.mmana = mmana;
     h.hp = fill ? mhp : Math.min(mhp, h.hp + Math.max(0, dh));
     h.mana = fill ? mmana : Math.min(mmana, h.mana + Math.max(0, dm));
-    h.attack = (def.stats.attack + def.growth.attack * L) * (1 + (m.attackPct ?? 0));
+    h.attack = (def.stats.attack + def.growth.attack * L + fAtk) * (1 + (m.attackPct ?? 0));
     h.armor = def.stats.armor + def.growth.armor * L + (m.armor ?? 0);
     h.mr = def.stats.magicResist + def.growth.magicResist * L + (m.magicResist ?? 0);
     h.speed = def.stats.moveSpeed * MOVE_SCALE * (1 + (m.moveSpeedPct ?? 0));
@@ -119,6 +128,43 @@ export class MatchSim {
   pruneMinions(keep: ReadonlySet<number>): void {
     for (const u of this.units) if (u.kind === 'minion' && !keep.has(u.id)) this.byId.delete(u.id);
     this.units = this.units.filter((u) => u.kind !== 'minion' || keep.has(u.id));
+  }
+  /** Список id предметов в стабильном порядке (для компактных снимков). */
+  get itemIds(): string[] { return Object.keys(this.itemDefs).sort(); }
+  /** Герой у своей базы (можно покупать)? Мёртвый герой тоже может. */
+  inShop(h: Unit): boolean {
+    if (!h.alive) return true;
+    return this.map.spawns[h.team as TeamId].some((s) => distance(s, h.pos) <= SHOP_RADIUS) || distance(this.map.cores[h.team as TeamId], h.pos) <= SHOP_RADIUS;
+  }
+  /** Цена покупки с учётом уже имеющихся составляющих. */
+  buyPrice(h: Unit, id: string): number {
+    const it = this.itemDefs[id];
+    if (!it) return Infinity;
+    const own = [...h.items];
+    let price = it.cost;
+    for (const c of it.from ?? []) { const i = own.indexOf(c); if (i >= 0) { own.splice(i, 1); price -= this.itemDefs[c]?.cost ?? 0; } }
+    return Math.max(0, price);
+  }
+  buy(h: Unit, id: string): boolean {
+    const it = this.itemDefs[id];
+    if (!it || !this.inShop(h)) return false;
+    const price = this.buyPrice(h, id);
+    if (h.gold < price) return false;
+    const next = [...h.items];
+    for (const c of it.from ?? []) { const i = next.indexOf(c); if (i >= 0) next.splice(i, 1); }
+    if (next.length >= MAX_ITEMS) return false;
+    next.push(id);
+    h.gold -= price; h.items = next;
+    this.recompute(h);
+    return true;
+  }
+  sell(h: Unit, slot: number): boolean {
+    const id = h.items[slot];
+    if (id === undefined || !this.inShop(h)) return false;
+    h.gold += Math.floor((this.itemDefs[id]?.cost ?? 0) * SELL_RATIO);
+    h.items = h.items.filter((_, i) => i !== slot);
+    this.recompute(h);
+    return true;
   }
   /** Пересчитать характеристики героя после смены уровня. */
   refreshHero(h: Unit): void { this.recompute(h); }
@@ -160,7 +206,10 @@ export class MatchSim {
   // ---------- команды игрока (сервер вызывает после проверки parseClientCommand и лимитера)
   applyCommand(owner: number, cmd: ClientCommand, aim?: { target?: Vec2; targetId?: number }): boolean {
     const h = this.heroOf(owner);
-    if (!h || !h.alive || this.winner !== null) return false;
+    if (!h || this.winner !== null) return false;
+    if (cmd.type === 'buy') return this.buy(h, cmd.itemId);
+    if (cmd.type === 'sell') return this.sell(h, cmd.slot);
+    if (!h.alive) return false;
     switch (cmd.type) {
       case 'move': h.moveTarget = sameVec(cmd.target, cmd.target); h.moveDir = null; h.attackTargetId = null; return true;
       case 'moveDir': h.moveDir = { x: cmd.x, y: cmd.y }; if (cmd.x !== 0 || cmd.y !== 0) { h.moveTarget = null; h.attackTargetId = null; } return true;

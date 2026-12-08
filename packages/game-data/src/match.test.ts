@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { MatchSim, xpToNext, respawnDelay, DT, type HeroSlot, type Unit } from '@legends/game-core';
-import { GAME_MAP, HEROES } from './index';
+import { GAME_MAP, HEROES, ITEMS } from './index';
 
 const defs = Object.fromEntries(HEROES.map((h) => [h.id, h]));
 const ids = HEROES.map((h) => h.id);
@@ -232,5 +232,36 @@ describe('полный матч 5 на 5 с ботами', { timeout: 60_000 }, 
   it('детерминирован: два прогона дают одинаковое состояние', () => {
     const snap = (s: MatchSim) => JSON.stringify(s.units.map((u) => [u.id, Math.round(u.pos.x * 1e3), Math.round(u.pos.y * 1e3), Math.round(u.hp), u.level, u.gold]));
     expect(snap(play())).toBe(snap(play()));
+  });
+});
+
+describe('предметы (Фаза 8)', () => {
+  const mk = () => {
+    const sim = new MatchSim(GAME_MAP, defs, [{ heroId: Object.keys(defs)[0]!, team: 0, owner: 0, name: 'T' }], ITEMS);
+    return { sim, h: sim.heroOf(0)! };
+  };
+  it('покупка у базы списывает золото и усиливает героя', () => {
+    const { sim, h } = mk(); const atk = h.attack; h.gold = 500;
+    expect(sim.applyCommand(0, { type: 'buy', seq: 1, itemId: 'iron_blade' })).toBe(true);
+    expect(h.gold).toBe(150); expect(h.attack).toBeCloseTo(atk + 18);
+  });
+  it('нельзя без золота, неизвестный предмет и вдали от базы', () => {
+    const { sim, h } = mk();
+    expect(sim.buy(h, 'iron_blade')).toBe(false);
+    h.gold = 5000; expect(sim.buy(h, 'нет_такого')).toBe(false);
+    h.pos = { x: 100, y: 100 }; expect(sim.buy(h, 'iron_blade')).toBe(false);
+  });
+  it('составной предмет засчитывает части, продажа возвращает 70%', () => {
+    const { sim, h } = mk(); h.gold = 2000;
+    sim.buy(h, 'iron_blade');
+    expect(sim.buyPrice(h, 'blood_fang')).toBe(550);
+    expect(sim.buy(h, 'blood_fang')).toBe(true);
+    expect(h.items).toEqual(['blood_fang']); expect(h.mods.lifesteal).toBeCloseTo(0.1);
+    const g = h.gold; sim.sell(h, 0); expect(h.gold).toBe(g + 630); expect(h.items).toEqual([]);
+  });
+  it('инвентарь ограничен шестью', () => {
+    const { sim, h } = mk(); h.gold = 99999;
+    for (const id of ['iron_blade', 'swift_boots', 'heart_stone', 'blue_vial', 'scale_vest', 'wind_cloak']) expect(sim.buy(h, id)).toBe(true);
+    expect(sim.buy(h, 'moss_ring')).toBe(false);
   });
 });

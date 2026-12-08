@@ -1,6 +1,6 @@
 import { Room, type Client } from 'colyseus';
 import { FixedStepLoop, MatchSim, RateLimiter, type HeroSlot, type Unit } from '@legends/game-core';
-import { GAME_MAP, HEROES } from '@legends/game-data';
+import { GAME_MAP, HEROES, ITEMS } from '@legends/game-data';
 import { MAX_COMMANDS_PER_SECOND, TICK_RATE, parseClientCommand, type TeamId } from '@legends/shared';
 import { MSG, PROTOCOL_VERSION, RECONNECT_SECONDS, SNAPSHOT_HZ, encodeSnapshot, type RosterEntry, type StartInfo } from '@legends/networking';
 
@@ -35,7 +35,7 @@ export class MatchRoom extends Room {
   }
 
   override onCreate(options?: unknown): void {
-    this.sim = new MatchSim(GAME_MAP, DEFS, this.makeSlots(options));
+    this.sim = new MatchSim(GAME_MAP, DEFS, this.makeSlots(options), ITEMS);
     this.loop = new FixedStepLoop(TICK_RATE, () => this.tick(), 5);
     this.setSimulationInterval(() => this.loop.update(performance.now()), 1000 / TICK_RATE);
     this.onMessage(MSG.command, (client, raw) => this.onCommand(client, raw));

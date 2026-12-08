@@ -9,7 +9,7 @@ export type UnitTuple = [number, number, number, number, number, number, number,
 export interface HeroExtra {
   id: number; o: number; // o — владелец (-1: бот)
   lv: number; xp: number; g: number; mp: number; mmp: number; sh: number; sp: number;
-  rk: number[]; cd: number[]; k: number; d: number; rs: number; st: number; // cd/rs/st в десятых долях секунды
+  it: number[]; rk: number[]; cd: number[]; k: number; d: number; rs: number; st: number; // cd/rs/st в десятых долях секунды
 }
 export interface Snapshot {
   tick: number; time: number; ack: number; winner: -1 | 0 | 1;
@@ -25,11 +25,13 @@ const MAX_EVENTS = 40;
 export function encodeSnapshot(sim: MatchSim, ack: number, events: GameEvent[]): Snapshot {
   const units: UnitTuple[] = [];
   const heroes: HeroExtra[] = [];
+  const ids = sim.itemIds;
   for (const u of sim.units) {
     units.push([u.id, KIND.indexOf(u.kind), u.team, r1(u.pos.x), r1(u.pos.y), Math.round(u.hp), Math.round(u.mhp), u.alive ? 1 : 0, u.lane ? LANE.indexOf(u.lane) : -1]);
     if (u.kind === 'hero') {
       heroes.push({
         id: u.id, o: u.owner ?? -1, lv: u.level, xp: Math.round(u.xp), g: Math.round(u.gold), mp: Math.round(u.mana), mmp: Math.round(u.mmana), sh: Math.round(u.shield), sp: u.skillPoints,
+        it: u.items.map((id) => ids.indexOf(id)),
         rk: [...u.ranks], cd: u.cds.map((c) => Math.max(0, r1(c - sim.time))), k: u.kills, d: u.deaths,
         rs: u.alive ? 0 : Math.max(0, r1(u.respawnAt - sim.time)), st: Math.max(0, r1(u.stunUntil - sim.time)),
       });
@@ -59,12 +61,16 @@ export function applySnapshot(sim: MatchSim, snap: Snapshot): void {
     const u = sim.get(h.id);
     if (!u) continue;
     const levelChanged = u.level !== h.lv;
+    const ids = sim.itemIds;
+    const items = h.it.map((i) => ids[i]).filter((x): x is string => !!x);
+    const itemsChanged = items.join() !== u.items.join();
+    u.items = items;
     u.owner = h.o < 0 ? null : h.o;
     u.level = h.lv; u.xp = h.xp; u.gold = h.g; u.mana = h.mp; u.mmana = h.mmp; u.shield = h.sh; u.shieldUntil = sim.time + (h.sh > 0 ? 1 : 0); u.skillPoints = h.sp;
     u.ranks = [h.rk[0] ?? 0, h.rk[1] ?? 0, h.rk[2] ?? 0, h.rk[3] ?? 0];
     u.cds = [0, 1, 2, 3].map((i) => sim.time + (h.cd[i] ?? 0) / 10) as Unit['cds'];
     u.kills = h.k; u.deaths = h.d; u.respawnAt = u.alive ? 0 : sim.time + h.rs / 10; u.stunUntil = sim.time + h.st / 10;
-    if (levelChanged) { const hp = u.hp, mana = u.mana; sim.refreshHero(u); u.hp = hp; u.mana = mana; }
+    if (levelChanged || itemsChanged) { const hp = u.hp, mana = u.mana; sim.refreshHero(u); u.hp = hp; u.mana = mana; }
   }
   for (const e of snap.events) sim.events.push(e);
 }

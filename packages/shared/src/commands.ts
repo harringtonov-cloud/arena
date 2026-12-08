@@ -8,7 +8,9 @@ export type ClientCommand =
   | { type: 'moveDir'; seq: number; x: number; y: number } // направление на карте, длина 0..1
   | { type: 'learn'; seq: number; slot: 0 | 1 | 2 | 3 }
   | { type: 'attack'; seq: number; targetId: number }
-  | { type: 'cast'; seq: number; slot: 0 | 1 | 2 | 3; target?: Vec2; targetId?: number };
+  | { type: 'cast'; seq: number; slot: 0 | 1 | 2 | 3; target?: Vec2; targetId?: number }
+  | { type: 'buy'; seq: number; itemId: string }
+  | { type: 'sell'; seq: number; slot: number };
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isInt = (v: unknown, min: number, max: number): v is number => isNum(v) && Number.isInteger(v) && v >= min && v <= max;
@@ -44,6 +46,10 @@ export function parseClientCommand(raw: unknown): ClientCommand | null {
       return isInt(m.slot, 0, 3) ? { type: 'learn', seq, slot: m.slot as 0 | 1 | 2 | 3 } : null;
     case 'attack':
       return isInt(m.targetId, 0, 1_000_000) ? { type: 'attack', seq, targetId: m.targetId } : null;
+    case 'buy':
+      return typeof m.itemId === 'string' && /^[a-z0-9_]{1,24}$/.test(m.itemId) ? { type: 'buy', seq, itemId: m.itemId } : null;
+    case 'sell':
+      return isInt(m.slot, 0, 5) ? { type: 'sell', seq, slot: m.slot } : null;
     case 'cast': {
       if (!isInt(m.slot, 0, 3)) return null;
       const slot = m.slot as 0 | 1 | 2 | 3;

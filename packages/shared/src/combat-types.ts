@@ -36,6 +36,16 @@ export interface PassiveMods {
 }
 export interface PassiveDef { id: string; name: string; description: string; mods: PassiveMods }
 
+/** Предмет. mods — процентные и прочие бонусы (как у пассивки), flat — прибавка к характеристикам. from — составляющие (при покупке засчитываются). */
+export interface ItemDef {
+  id: string; name: string; description: string; cost: number;
+  mods?: PassiveMods; flat?: { hp?: number; mana?: number; attack?: number };
+  from?: string[];
+}
+export const MAX_ITEMS = 6;
+export const SELL_RATIO = 0.7;
+export const SHOP_RADIUS = 14;
+
 /** Полное боевое описание героя. Способности: [0..2] — обычные (макс. ранг 4), [3] — ультимейт (макс. ранг 3). */
 export interface HeroCombatDef {
   id: string; name: string; title: string; role: HeroRole;

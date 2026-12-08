@@ -5,7 +5,7 @@ import {
 import { TICK_RATE, type ClientCommand, type HeroRole, type TeamId, type Vec2 } from '@legends/shared';
 import { FixedStepLoop, MatchSim, ObjectPool, stepMovement, xpToNext, DT, type HeroSlot, type Unit, type UnitKind } from '@legends/game-core';
 import { Interpolator, ServerClock, applySnapshot, reconcile, tuplePos, type Snapshot, type StartInfo } from '@legends/networking';
-import { GAME_MAP, HEROES } from '@legends/game-data';
+import { GAME_MAP, HEROES, ITEMS } from '@legends/game-data';
 import { colors } from '@legends/ui';
 import { mapToWorld, worldToMap, clampToMap } from './coords';
 import { QUALITY_PRESETS, QualityController, type QualityLevel } from './quality';
@@ -30,6 +30,7 @@ export interface MeView {
   alive: boolean; respawnIn: number; hp: number; mhp: number; mana: number; mmana: number; shield: number;
   level: number; xp: number; xpNext: number; gold: number; skillPoints: number; kills: number; deaths: number;
   heroName: string; nick: string; abilities: AbilityView[]; passive: string;
+  items: string[]; canShop: boolean; prices: Record<string, number>;
 }
 export interface ViewStats {
   quality: QualityLevel; fps: number; shadows: boolean; particles: number; webgl2: boolean;
@@ -76,7 +77,7 @@ export function createGameView(opts: ViewOptions): GameView {
   const { ground, casters, towerParts, coreParts } = buildMapMeshes(scene, GAME_MAP);
   const online = opts.online;
   const PLAYER = online ? online.owner : LOCAL_OWNER;
-  const sim = new MatchSim(GAME_MAP, DEFS, online ? online.slots.map((x) => ({ heroId: x.heroId, team: x.team, owner: x.owner, name: x.name })) : buildSlots(opts.heroId));
+  const sim = new MatchSim(GAME_MAP, DEFS, online ? online.slots.map((x) => ({ heroId: x.heroId, team: x.team, owner: x.owner, name: x.name })) : buildSlots(opts.heroId), ITEMS);
   const me = (): Unit => sim.heroOf(PLAYER)!;
   let seq = 0;
 
@@ -268,6 +269,7 @@ export function createGameView(opts: ViewOptions): GameView {
       alive: h.alive, respawnIn: h.alive ? 0 : Math.max(0, h.respawnAt - sim.time),
       hp: h.hp, mhp: h.mhp, mana: h.mana, mmana: h.mmana, shield: h.shield,
       level: h.level, xp: h.xp, xpNext: xpToNext(h.level), gold: h.gold, skillPoints: h.skillPoints, kills: h.kills, deaths: h.deaths,
+      items: [...h.items], canShop: sim.inShop(h), prices: Object.fromEntries(sim.itemIds.map((id) => [id, sim.buyPrice(h, id)])),
       heroName: def.name, nick: h.name, passive: `${def.passive.name}: ${def.passive.description}`,
       abilities: def.abilities.map((a, i) => {
         const rank = h.ranks[i as 0]!;

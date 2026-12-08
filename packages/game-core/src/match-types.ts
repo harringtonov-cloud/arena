@@ -31,7 +31,7 @@ export interface Unit {
   heroId?: string; owner?: number | null; slotIndex?: number;
   level: number; xp: number; gold: number; skillPoints: number;
   ranks: [number, number, number, number]; cds: [number, number, number, number];
-  mods: PassiveMods; kills: number; deaths: number; retreat: boolean;
+  mods: PassiveMods; items: string[]; shopping: boolean; kills: number; deaths: number; retreat: boolean;
   // миньон
   lane?: LaneId; dist?: number;
   // башня

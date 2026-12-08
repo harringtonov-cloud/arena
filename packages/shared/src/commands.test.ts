@@ -34,4 +34,11 @@ describe('parseClientCommand', () => {
     expect(parseClientCommand({ type: 'learn', seq: 1, slot: 3 })).toEqual({ type: 'learn', seq: 1, slot: 3 });
     expect(parseClientCommand({ type: 'learn', seq: 1, slot: 4 })).toBeNull();
   });
+  it('buy и sell проверяются', () => {
+    expect(parseClientCommand({ type: 'buy', seq: 1, itemId: 'iron_blade' })).toEqual({ type: 'buy', seq: 1, itemId: 'iron_blade' });
+    expect(parseClientCommand({ type: 'buy', seq: 1, itemId: '../x' })).toBeNull();
+    expect(parseClientCommand({ type: 'buy', seq: 1, itemId: 5 })).toBeNull();
+    expect(parseClientCommand({ type: 'sell', seq: 1, slot: 5 })).not.toBeNull();
+    expect(parseClientCommand({ type: 'sell', seq: 1, slot: 6 })).toBeNull();
+  });
 });

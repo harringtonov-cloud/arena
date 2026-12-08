@@ -13,11 +13,15 @@ export function thinkBot(sim: MatchSim, h: Unit): void {
     const order = [3, ...[0, 1, 2].sort((a, b) => h.ranks[a as 0]! - h.ranks[b as 0]!)];
     if (!order.some((s) => sim.learn(h, s))) break;
   }
+  if (sim.inShop(h)) { botShop(sim, h); h.shopping = false; }
   const hpr = h.hp / h.mhp;
   if (hpr < 0.25) h.retreat = true;
   else if (hpr > 0.85) h.retreat = false;
   const home = sim.map.spawns[h.team as TeamId][0]!;
   if (h.retreat) { h.attackTargetId = null; h.moveDir = null; h.moveTarget = { x: home.x, y: home.y }; return; }
+
+  if (!h.shopping && h.gold >= 700 && h.items.length < 6 && !sim.nearestEnemy(h, 14)) h.shopping = true;
+  if (h.shopping && !sim.nearestEnemy(h, 9)) { h.attackTargetId = null; h.moveDir = null; h.moveTarget = { x: home.x, y: home.y }; return; }
 
   const enemy = sim.nearestEnemy(h, 11, (e) => e.kind === 'hero') ?? sim.nearestEnemy(h, 10);
   if (enemy) {
@@ -51,4 +55,14 @@ export function thinkBot(sim: MatchSim, h: Unit): void {
   }
   const next: Vec2 = pointAtDistance(ordered, progress + 10);
   h.moveTarget = next;
+}
+
+/** Покупает самые дорогие доступные предметы, которых ещё нет в инвентаре. */
+function botShop(sim: MatchSim, h: Unit): void {
+  for (let guard = 0; guard < 6; guard++) {
+    const pick = sim.itemIds
+      .filter((id) => !h.items.includes(id) && sim.buyPrice(h, id) <= h.gold)
+      .sort((a, b) => (sim.itemDefs[b]!.cost - sim.itemDefs[a]!.cost))[0];
+    if (!pick || !sim.buy(h, pick)) return;
+  }
 }
