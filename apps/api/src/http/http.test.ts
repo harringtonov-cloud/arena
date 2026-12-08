@@ -111,7 +111,7 @@ describe.skipIf(!URL)('HTTP API (Nest + PostgreSQL)', { timeout: 30_000 }, () =>
     expect((await call('POST', '/friends/accept', { nickname: c.nick }, a.h)).json.error.code).toBe('no_request');
     await call('POST', '/friends/request', { nickname: a.nick }, c.h);
     expect((await call('POST', '/friends/request', { nickname: c.nick }, a.h)).json).toEqual({ status: 'accepted' });
-    await call('POST', '/friends/remove', { nickname: b.nick }, b.h);
+    await call('POST', '/friends/remove', { nickname: a.nick }, b.h);
     expect((await call('GET', '/friends', undefined, a.h)).json.friends.map((x: { nickname: string }) => x.nickname)).toEqual([c.nick]);
     expect((await call('GET', '/friends')).status).toBe(401);
     expect((await call('POST', '/friends/request', { nickname: uniq() }, a.h)).status).toBe(404);

@@ -18,7 +18,7 @@ let apiClose: () => Promise<unknown>;
 
 beforeAll(async () => {
   const api = createServer((req, res) => {
-    let raw = ''; req.on('data', (c) => (raw += c)); req.on('end', () => { reports.push({ key: req.headers['x-internal-key'] as string, body: JSON.parse(raw) }); res.writeHead(200).end('{"recorded":true}'); });
+    let raw = ''; req.on('data', (c) => (raw += c)); req.on('end', () => { if (req.method !== 'POST') { res.writeHead(404).end(); return; } reports.push({ key: req.headers['x-internal-key'] as string, body: JSON.parse(raw) }); res.writeHead(200).end('{"recorded":true}'); });
   });
   await new Promise<void>((r) => api.listen(0, '127.0.0.1', r));
   apiClose = () => new Promise((r) => api.close(r));
