@@ -20,7 +20,9 @@ export class Interpolator {
   constructor(readonly delay = 0.12, private readonly maxFrames = 40, private readonly teleport = 12) {}
 
   push(snap: Snapshot): void {
-    const pos = new Map<number, Vec2>();
+    const last = this.buf[this.buf.length - 1];
+    const pos = snap.full === 0 && last ? new Map(last.pos) : new Map<number, Vec2>(); // в дельте неизменившиеся юниты остаются на месте
+    for (const id of snap.rm ?? []) pos.delete(id);
     for (const t of snap.units) pos.set(t[0], { x: t[3] / 10, y: t[4] / 10 });
     if (this.buf.length && snap.time <= this.buf[this.buf.length - 1]!.t) return; // старый/повторный снимок
     this.buf.push({ t: snap.time, pos });

@@ -12,6 +12,10 @@ export interface HeroExtra {
   it: number[]; rk: number[]; cd: number[]; k: number; d: number; rs: number; st: number; // cd/rs/st в десятых долях секунды
 }
 export interface Snapshot {
+  /** 1 или не задано — полный снимок (ключевой кадр); 0 — только изменения с прошлого снимка этому клиенту. */
+  full?: 0 | 1;
+  /** В дельте: id юнитов, исчезнувших с сервера (погибшие миньоны). */
+  rm?: number[];
   tick: number; time: number; ack: number; winner: -1 | 0 | 1;
   units: UnitTuple[]; heroes: HeroExtra[]; events: GameEvent[];
 }
@@ -19,10 +23,20 @@ export interface RosterEntry { id: number; heroId: string; team: TeamId; owner: 
 export interface StartInfo { protocol: number; owner: number; slots: { heroId: string; team: TeamId; owner: number | null; name: string }[] }
 
 const r1 = (v: number) => Math.round(v * 10);
+
+/** Полный снимок раз в 2 секунды (при 15 Гц), между ними — только изменившееся. Состояние хранится отдельно для каждого клиента. */
+export const KEYFRAME_EVERY = 30;
+export class DeltaState {
+  readonly units = new Map<number, string>();
+  readonly heroes = new Map<number, string>();
+  count = 0;
+  /** Следующий снимок будет полным (вход, переподключение). */
+  reset(): void { this.units.clear(); this.heroes.clear(); this.count = 0; }
+}
 const MAX_EVENTS = 40;
 
 /** Собирает снимок состояния. Урон по не-героям в события не попадает (экономия трафика). */
-export function encodeSnapshot(sim: MatchSim, ack: number, events: GameEvent[]): Snapshot {
+export function encodeSnapshot(sim: MatchSim, ack: number, events: GameEvent[], delta?: DeltaState): Snapshot {
   const units: UnitTuple[] = [];
   const heroes: HeroExtra[] = [];
   const ids = sim.itemIds;
@@ -38,7 +52,16 @@ export function encodeSnapshot(sim: MatchSim, ack: number, events: GameEvent[]):
     }
   }
   const ev = events.filter((e) => e.t !== 'damage' || e.kind === 'hero').slice(-MAX_EVENTS);
-  return { tick: sim.tickCount, time: sim.time, ack, winner: sim.winner === null ? -1 : sim.winner, units, heroes, events: ev };
+  const base = { tick: sim.tickCount, time: sim.time, ack, winner: (sim.winner === null ? -1 : sim.winner) as -1 | 0 | 1, events: ev };
+  if (!delta) return { ...base, units, heroes };
+  const key = delta.count++ % KEYFRAME_EVERY === 0 || sim.winner !== null;
+  if (key) { delta.units.clear(); delta.heroes.clear(); }
+  const du = units.filter((t) => { const s = t.join(','); const same = delta.units.get(t[0]) === s; delta.units.set(t[0], s); return key || !same; });
+  const dh = heroes.filter((h) => { const s = JSON.stringify(h); const same = delta.heroes.get(h.id) === s; delta.heroes.set(h.id, s); return key || !same; });
+  const present = new Set(units.map((t) => t[0]));
+  const rm: number[] = [];
+  for (const id of delta.units.keys()) if (!present.has(id)) { rm.push(id); delta.units.delete(id); }
+  return { ...base, full: key ? 1 : 0, units: du, heroes: dh, ...(rm.length ? { rm } : {}) };
 }
 
 /** Применяет снимок к клиентскому «зеркалу». Позиции здесь НЕ трогаем: их ведут интерполяция (чужие) и предсказание (свой герой). */
@@ -56,7 +79,8 @@ export function applySnapshot(sim: MatchSim, snap: Snapshot): void {
     }
     u.team = team as Unit['team']; u.hp = hp; u.mhp = mhp; u.alive = alive === 1;
   }
-  sim.pruneMinions(keep);
+  if (snap.full !== 0) sim.pruneMinions(keep); // по полному снимку удаляем всех отсутствующих
+  else if (snap.rm?.length) { const all = new Set(sim.units.map((u) => u.id)); for (const id of snap.rm) all.delete(id); sim.pruneMinions(all); }
   for (const h of snap.heroes) {
     const u = sim.get(h.id);
     if (!u) continue;

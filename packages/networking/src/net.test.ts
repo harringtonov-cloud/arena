@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { MatchSim, DT } from '@legends/game-core';
 import { GAME_MAP, HEROES } from '@legends/game-data';
-import { encodeSnapshot, applySnapshot, Interpolator, ServerClock, reconcile, type Snapshot } from './index';
+import { DeltaState, KEYFRAME_EVERY, encodeSnapshot, applySnapshot, Interpolator, ServerClock, reconcile, type Snapshot } from './index';
 
 const defs = Object.fromEntries(HEROES.map((h) => [h.id, h]));
 const slots = HEROES.map((h, i) => ({ heroId: h.id, team: (i < 5 ? 0 : 1) as 0 | 1, owner: i === 0 ? 1 : null, name: h.name }));
@@ -46,6 +46,49 @@ describe('снимки', () => {
     const server = mk(); run(server, 90);
     const bytes = JSON.stringify(encodeSnapshot(server, 0, [])).length;
     expect(bytes).toBeLessThan(6000);
+  });
+});
+
+describe('дельта-снимки (Фаза 11)', () => {
+  const wire = (x: Snapshot) => JSON.parse(JSON.stringify(x)) as Snapshot;
+  const same = (a: MatchSim, b: MatchSim) => {
+    for (const u of a.units) {
+      const m = b.get(u.id); expect(m, `юнит ${u.id}`).toBeDefined();
+      expect(m!.hp).toBe(Math.round(u.hp)); expect(m!.alive).toBe(u.alive);
+      if (u.kind === 'hero') { expect(m!.level).toBe(u.level); expect(m!.gold).toBe(Math.round(u.gold)); expect(m!.items).toEqual(u.items); }
+    }
+    expect(b.units.filter((u) => u.kind === 'minion').length).toBe(a.units.filter((u) => u.kind === 'minion').length);
+  };
+  it('зеркало по дельтам совпадает с сервером на протяжении всего матча (включая гибель миньонов)', () => {
+    const server = mk(), mirror = mk(), d = new DeltaState();
+    for (let step = 0; step < 15 * 120; step++) {
+      for (let k = 0; k < 2; k++) server.step();
+      applySnapshot(mirror, wire(encodeSnapshot(server, 0, server.drainEvents(), d)));
+      if (step % 7 === 0 || step > 15 * 120 - 3) same(server, mirror);
+    }
+  });
+  it('первый снимок полный, потом дельты, ключевой кадр раз в KEYFRAME_EVERY', () => {
+    const server = mk(), d = new DeltaState(); run(server, 5);
+    const fulls: number[] = [];
+    for (let i = 0; i < KEYFRAME_EVERY * 2 + 1; i++) { server.step(); server.step(); fulls.push(encodeSnapshot(server, 0, [], d).full!); }
+    expect(fulls[0]).toBe(1); expect(fulls[1]).toBe(0); expect(fulls[KEYFRAME_EVERY]).toBe(1); expect(fulls.filter((f) => f === 1)).toHaveLength(3);
+    d.reset(); expect(encodeSnapshot(server, 0, [], d).full).toBe(1); // после переподключения
+  });
+  it('дельта заметно меньше полного снимка (трафик, измерено в JSON)', () => {
+    const server = mk(), d = new DeltaState(); run(server, 60);
+    let full = 0, delta = 0;
+    for (let i = 0; i < 15 * 60; i++) { server.step(); server.step(); full += JSON.stringify(encodeSnapshot(server, 0, [])).length; delta += JSON.stringify(encodeSnapshot(server, 0, [], d)).length; }
+    const ratio = delta / full;
+    console.log(`[трафик] полный: ${(full / 900).toFixed(0)} Б/снимок, дельта: ${(delta / 900).toFixed(0)} Б/снимок, экономия ${((1 - ratio) * 100).toFixed(0)}%`);
+    expect(ratio).toBeLessThan(0.85);
+  });
+  it('интерполятор в дельте держит неподвижных юнитов на месте', () => {
+    const i = new Interpolator();
+    i.push({ tick: 0, time: 1, ack: 0, winner: -1, full: 1, units: [[5, 0, 0, 100, 0, 1, 1, 1, -1], [6, 2, 0, 50, 0, 1, 1, 1, -1]], heroes: [], events: [] });
+    i.push({ tick: 1, time: 2, ack: 0, winner: -1, full: 0, units: [[5, 0, 0, 200, 0, 1, 1, 1, -1]], heroes: [], events: [] });
+    expect(i.sample(6, 1.5)).toEqual({ x: 5, y: 0 }); expect(i.sample(5, 1.5)).toEqual({ x: 15, y: 0 });
+    i.push({ tick: 2, time: 3, ack: 0, winner: -1, full: 0, units: [], rm: [6], heroes: [], events: [] });
+    expect(i.sample(6, 3)).toBeNull();
   });
 });
 

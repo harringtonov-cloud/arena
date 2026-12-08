@@ -1,15 +1,17 @@
-import { StrictMode } from 'react';
+import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import { colors } from '@legends/ui';
 import { HEROES } from '@legends/game-data';
 import { useUi } from './store';
 import { useState } from 'react';
-import { Arena3D } from './Arena3D';
 import type { Connection } from './net';
-import { Lobby } from './Lobby';
 import { Account } from './Account';
-import { Social } from './Social';
-import { Admin } from './Admin';
+// Тяжёлые экраны грузятся по требованию: меню и вход открываются без загрузки 3D-движка (Babylon.js)
+const Arena3D = lazy(() => import('./Arena3D').then((m) => ({ default: m.Arena3D })));
+const Lobby = lazy(() => import('./Lobby').then((m) => ({ default: m.Lobby })));
+const Social = lazy(() => import('./Social').then((m) => ({ default: m.Social })));
+const Admin = lazy(() => import('./Admin').then((m) => ({ default: m.Admin })));
+const Loading = () => <div style={{ minHeight: '100vh', background: colors.navy, color: colors.text, display: 'grid', placeItems: 'center', fontFamily: 'system-ui, sans-serif' }}>Загрузка…</div>;
 import { getMe, hasSession } from './api';
 
 const LS = (k: string, d: string) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
@@ -24,6 +26,11 @@ function OnlineGame() {
 }
 
 function App() {
+  const { screen } = useUi();
+  return <Suspense fallback={<Loading />}><Screens key={screen} /></Suspense>;
+}
+
+function Screens() {
   const { screen, go, heroId, pickHero } = useUi();
   if (screen === 'arena3d') return <Arena3D />;
   if (screen === 'online') return <OnlineGame />;
@@ -50,7 +57,7 @@ function App() {
   return (
     <div style={box}>
       <h1 style={{ color: colors.gold, marginTop: 40 }}>ARENA LEGENDS</h1>
-      <p style={{ color: colors.textMuted }}>Фаза 4: бой, герои, способности (локально с ботами). Сеть — фаза 5.</p>
+      <p style={{ color: colors.textMuted }}>3D-арена 5 на 5: онлайн с аккаунтами, друзьями и чатом либо локально с ботами.</p>
       <button style={btn} onClick={() => go('arena3d')}>Играть (5 на 5 с ботами)</button>{' '}
       <button style={btn} onClick={() => go('online')}>Онлайн</button>{' '}
       <button style={btn} onClick={() => go('heroes')}>Герои</button>{' '}

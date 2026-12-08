@@ -3,7 +3,7 @@ import { FixedStepLoop, MatchSim, RateLimiter, type HeroSlot, type Unit } from '
 import { GAME_MAP, HEROES, ITEMS } from '@legends/game-data';
 import { MAX_COMMANDS_PER_SECOND, TICK_RATE, parseClientCommand, type TeamId } from '@legends/shared';
 import { cleanChat, parseBlocklist } from './chat';
-import { MSG, PROTOCOL_VERSION, RECONNECT_SECONDS, SNAPSHOT_HZ, encodeSnapshot, type RosterEntry, type StartInfo } from '@legends/networking';
+import { MSG, PROTOCOL_VERSION, RECONNECT_SECONDS, SNAPSHOT_HZ, DeltaState, encodeSnapshot, type RosterEntry, type StartInfo } from '@legends/networking';
 
 export const DEFS = Object.fromEntries(HEROES.map((h) => [h.id, h]));
 const MAX_INVALID = 40;
@@ -12,7 +12,7 @@ const BLOCKLIST = parseBlocklist(process.env.CHAT_BLOCKLIST);
 /** Счётчики для тестов и мониторинга. */
 export const serverStats = { accepted: 0, rateLimited: 0, invalid: 0, kicked: 0, joins: 0, leaves: 0, reconnects: 0 };
 
-interface Player { owner: number; limiter: RateLimiter; chat: RateLimiter; invalid: number; ack: number; bye: boolean }
+interface Player { delta: DeltaState; owner: number; limiter: RateLimiter; chat: RateLimiter; invalid: number; ack: number; bye: boolean }
 export interface ChatMessage { from: string; team: TeamId; scope: 'team' | 'all'; text: string; system?: boolean }
 export const cleanName = (n: unknown): string => String(typeof n === 'string' ? n : '').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 14);
 
@@ -78,7 +78,7 @@ export class MatchRoom extends Room {
     const events = this.pendingEvents; this.pendingEvents = [];
     for (const client of this.clients) {
       const p = this.players.get(client.sessionId);
-      client.send(MSG.snapshot, encodeSnapshot(this.sim, p?.ack ?? 0, events));
+      client.send(MSG.snapshot, encodeSnapshot(this.sim, p?.ack ?? 0, events, p?.delta));
     }
     if (this.sim.winner !== null) {
       if (this.endedAt === null) { this.endedAt = Date.now(); this.onMatchEnd(); }
@@ -110,7 +110,7 @@ export class MatchRoom extends Room {
 
   /** Привязывает клиента к герою-владельцу: лимитер, стартовое сообщение, состав. */
   protected bind(client: Client, owner: number): void {
-    this.players.set(client.sessionId, { owner, limiter: new RateLimiter(MAX_COMMANDS_PER_SECOND, MAX_COMMANDS_PER_SECOND * 2, Date.now()), chat: new RateLimiter(0.7, 3, Date.now()), invalid: 0, ack: 0, bye: false });
+    this.players.set(client.sessionId, { delta: new DeltaState(), owner, limiter: new RateLimiter(MAX_COMMANDS_PER_SECOND, MAX_COMMANDS_PER_SECOND * 2, Date.now()), chat: new RateLimiter(0.7, 3, Date.now()), invalid: 0, ack: 0, bye: false });
     serverStats.joins++;
     const info: StartInfo = {
       protocol: PROTOCOL_VERSION, owner,
@@ -152,6 +152,7 @@ export class MatchRoom extends Room {
       try {
         const back = await this.allowReconnection(client, RECONNECT_SECONDS);
         this.players.delete(client.sessionId);
+        p.delta.reset(); // после переподключения первый снимок — полный
         this.players.set(back.sessionId, p);
         serverStats.reconnects++;
         back.send(MSG.start, { protocol: PROTOCOL_VERSION, owner: p.owner, slots: this.sim.heroes().map((x) => ({ heroId: x.heroId!, team: x.team as TeamId, owner: x.owner ?? null, name: x.name })) } satisfies StartInfo);
