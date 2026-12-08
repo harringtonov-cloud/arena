@@ -9,6 +9,7 @@ import type { Connection } from './net';
 import { Lobby } from './Lobby';
 import { Account } from './Account';
 import { Social } from './Social';
+import { Admin } from './Admin';
 import { getMe, hasSession } from './api';
 
 const LS = (k: string, d: string) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
@@ -28,6 +29,7 @@ function App() {
   if (screen === 'online') return <OnlineGame />;
   if (screen === 'account') return <Account />;
   if (screen === 'social') return <Social />;
+  if (screen === 'admin') return <Admin />;
   const box = { minHeight: '100vh', background: `linear-gradient(160deg, ${colors.navy}, ${colors.graphite})`, color: colors.text, fontFamily: 'system-ui, sans-serif', padding: 24 } as const;
   const btn = { background: colors.gold, color: '#1a1405', border: 0, borderRadius: 14, padding: '12px 22px', fontWeight: 700, fontSize: 16 } as const;
   if (screen === 'heroes') {

@@ -9,10 +9,11 @@ import { verifyAccessToken, type AccessClaims } from '@legends/auth';
 import { AccountsService, type MatchResult } from '../core/accounts';
 import type { Pool } from '../core/db';
 import { SocialService } from '../core/social';
+import { AdminService } from '../core/admin';
 import { AttemptLimiter } from '../core/ratelimit';
 import { AppError } from '../core/validation';
 
-export interface ApiConfig { jwtSecret: string; internalKey: string; corsOrigin: string; registerPerMinute?: number }
+export interface ApiConfig { adminNicknames?: string[]; jwtSecret: string; internalKey: string; corsOrigin: string; registerPerMinute?: number }
 const CONFIG = 'CONFIG';
 type Req = { headers: Record<string, string | undefined>; ip?: string; account?: AccessClaims };
 
@@ -78,6 +79,24 @@ class SocialController {
   @Post('reports') @HttpCode(201) report(@Req() req: Req, @Body() b: { nickname?: unknown; reason?: unknown; details?: unknown; matchId?: unknown }) { return this.social.report(this.limit(req), b?.nickname, b?.reason, b?.details, b?.matchId); }
 }
 
+@Controller('admin')
+@UseGuards(AuthGuard)
+class AdminController {
+  private readonly rl = new AttemptLimiter(120, 60_000);
+  constructor(@Inject(AdminService) private readonly admin: AdminService) {}
+  private async who(req: Req) {
+    if (!this.rl.take(req.account!.sub)) throw new AppError(429, 'too_many', 'Слишком много запросов');
+    return this.admin.require(req.account!.sub);
+  }
+  @Get('me') async me(@Req() req: Req) { const a = await this.who(req); return { nickname: a.nickname }; }
+  @Get('overview') async overview(@Req() req: Req) { await this.who(req); return this.admin.overview(); }
+  @Get('player') async player(@Req() req: Req, @Query('nickname') nickname?: string) { await this.who(req); return this.admin.player(nickname); }
+  @Get('reports') async reports(@Req() req: Req, @Query('status') status?: string, @Query('limit') limit?: string) { await this.who(req); return this.admin.reports(status, Number(limit) || 50); }
+  @Post('reports/resolve') @HttpCode(204) async resolve(@Req() req: Req, @Body() b: { id?: unknown; status?: unknown }) { await this.admin.resolveReport(await this.who(req), b?.id, b?.status); }
+  @Post('moderate') @HttpCode(200) async moderate(@Req() req: Req, @Body() b: { nickname?: unknown; action?: unknown; minutes?: unknown; reason?: unknown }) { return this.admin.moderate(await this.who(req), b?.nickname, b?.action, b?.minutes, b?.reason); }
+  @Get('log') async log(@Req() req: Req, @Query('limit') limit?: string) { await this.who(req); return this.admin.log(Number(limit) || 100); }
+}
+
 @Controller('players')
 class PlayersController {
   constructor(@Inject(AccountsService) private readonly accounts: AccountsService) {}
@@ -120,13 +139,15 @@ class ErrorFilter implements ExceptionFilter {
 class AppModule {}
 
 function buildModule(cfg: ApiConfig, pool: Pool): DynamicModule {
+  const social = new SocialService(pool);
   return {
     module: AppModule,
-    controllers: [AuthController, MeController, SocialController, PlayersController, SystemController],
+    controllers: [AuthController, MeController, SocialController, AdminController, PlayersController, SystemController],
     providers: [
       { provide: CONFIG, useValue: cfg },
       { provide: AccountsService, useValue: new AccountsService(pool, cfg.jwtSecret) },
-      { provide: SocialService, useValue: new SocialService(pool) },
+      { provide: SocialService, useValue: social },
+      { provide: AdminService, useValue: new AdminService(pool, social) },
       AuthGuard,
     ],
   };
@@ -134,6 +155,7 @@ function buildModule(cfg: ApiConfig, pool: Pool): DynamicModule {
 
 export async function createApi(cfg: ApiConfig, pool: Pool) {
   if (cfg.internalKey.length < 16) throw new Error('INTERNAL_KEY должен быть не короче 16 символов');
+  if (cfg.adminNicknames?.length) await new AdminService(pool, new SocialService(pool)).bootstrap(cfg.adminNicknames);
   const app = await NestFactory.create(buildModule(cfg, pool), { logger: ['error', 'warn'] });
   (app.getHttpAdapter().getInstance() as { set(k: string, v: unknown): void }).set('trust proxy', 1);
   app.enableCors({ origin: cfg.corsOrigin === '*' ? true : cfg.corsOrigin.split(','), methods: ['GET', 'POST', 'PATCH', 'OPTIONS'] });

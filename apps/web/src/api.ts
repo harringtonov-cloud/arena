@@ -80,3 +80,16 @@ export const getBlocks = () => authed('GET', '/blocks') as Promise<PlayerRef[]>;
 export const blockPlayer = (nickname: string) => authed('POST', '/blocks', { nickname });
 export const unblockPlayer = (nickname: string) => authed('POST', '/blocks/remove', { nickname });
 export const reportPlayer = (nickname: string, reason: string, details: string) => authed('POST', '/reports', { nickname, reason, details });
+
+// ---------- админ-панель (Фаза 10); сервер проверяет роль на каждый запрос
+export interface Overview { accounts: number; newToday: number; matches: number; matchesToday: number; openReports: number; banned: number; muted: number; admins: number }
+export interface ReportRow { id: string; reporter: string; target: string; reason: string; details: string; matchId: string | null; status: string; createdAt: string }
+export interface AuditRow { id: number; admin: string; action: string; target: string; details: string; createdAt: string }
+export interface PlayerInfo { nickname: string; level: number; xp: number; banned: boolean; mutedUntil: string | null; isAdmin: boolean; createdAt: string; lastLogin: string | null; games: number; reportsAgainst: number; reportsBy: number }
+export const adminMe = () => authed('GET', '/admin/me') as Promise<{ nickname: string }>;
+export const adminOverview = () => authed('GET', '/admin/overview') as Promise<Overview>;
+export const adminReports = (status = 'open') => authed('GET', `/admin/reports?status=${status}`) as Promise<ReportRow[]>;
+export const adminResolve = (id: string, status: 'resolved' | 'dismissed') => authed('POST', '/admin/reports/resolve', { id, status });
+export const adminPlayer = (nickname: string) => authed('GET', `/admin/player?nickname=${encodeURIComponent(nickname)}`) as Promise<PlayerInfo>;
+export const adminModerate = (nickname: string, action: string, minutes?: number, reason?: string) => authed('POST', '/admin/moderate', { nickname, action, minutes, reason });
+export const adminLog = () => authed('GET', '/admin/log?limit=50') as Promise<AuditRow[]>;

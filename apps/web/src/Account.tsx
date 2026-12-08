@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { colors } from '@legends/ui';
 import { HEROES } from '@legends/game-data';
-import { ApiError, getHistory, getMe, hasSession, login, logout, register, updateMe, type HistoryItem, type Profile } from './api';
+import { adminMe, ApiError, getHistory, getMe, hasSession, login, logout, register, updateMe, type HistoryItem, type Profile } from './api';
 import { useUi } from './store';
 
 export const AVATARS = ['🦁', '🐺', '🦅', '🐉', '🦊', '🐻', '🦉', '🐯', '🦈', '🐍', '🦂', '🔥'];
@@ -15,9 +15,11 @@ export function Account() {
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [nick, setNick] = useState(''); const [pass, setPass] = useState('');
   const [newNick, setNewNick] = useState('');
+  const [isAdmin, setIsAdmin] = useState(false);
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
 
   const load = async () => {
+    adminMe().then(() => setIsAdmin(true)).catch(() => setIsAdmin(false)); // роль проверяет сервер; кнопка лишь удобство
     try { const p = await getMe(); setProfile(p); setNewNick(p.nickname); setHistory(await getHistory()); }
     catch (e) { if (!(e instanceof ApiError) || e.status !== 401) setErr(e instanceof Error ? e.message : String(e)); setProfile(null); }
   };
@@ -75,6 +77,7 @@ export function Account() {
           <b style={{ color: m.won ? colors.gold : colors.danger }}>{m.won ? 'Победа' : 'Поражение'}</b> · {heroName(m.heroId)} · ⚔ {m.kills} / ☠ {m.deaths} · {Math.round(m.durationS / 60)} мин · +{m.xpGain} опыта
         </div>
       ))}
+      {isAdmin && <button data-testid="acc-admin" style={{ ...btn, marginTop: 16, marginRight: 8, background: colors.danger, color: '#fff' }} onClick={() => go('admin')}>Админ-панель</button>}
       <button data-testid="acc-social" style={{ ...btn, marginTop: 16, marginRight: 8, background: colors.cyan }} onClick={() => go('social')}>Друзья и жалобы</button>
       <button data-testid="acc-logout" style={{ ...btn, marginTop: 16, background: colors.navyLight, color: colors.text }} onClick={() => run(async () => { await logout(); setProfile(null); setPass(''); })}>Выйти</button>
     </div>

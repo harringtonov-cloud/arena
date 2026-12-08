@@ -150,4 +150,38 @@ describe.skipIf(!URL)('HTTP API (Nest + PostgreSQL)', { timeout: 30_000 }, () =>
     await call('POST', '/internal/moderation', { nickname: b.nick, action: 'ban' }, k);
     expect((await call('POST', '/auth/login', { nickname: b.nick, password: 'Надёжный-пароль-1' })).json.error.code).toBe('banned');
   });
+
+  it('админ-панель: только для админов (роль из БД), обзор, игрок, наказания с журналом, защита админов', async () => {
+    const adm = await mkUser(), user = await mkUser(), victim = await mkUser();
+    for (const p of ['/admin/me', '/admin/overview', '/admin/reports', '/admin/log']) expect((await call('GET', p, undefined, user.h)).status).toBe(403);
+    expect((await call('GET', '/admin/me')).status).toBe(401);
+    await pool.query('update legends.accounts set is_admin = true where id = $1', [adm.id]);
+    expect((await call('GET', '/admin/me', undefined, adm.h)).json).toEqual({ nickname: adm.nick });
+    const ov = (await call('GET', '/admin/overview', undefined, adm.h)).json;
+    expect(ov.accounts).toBeGreaterThanOrEqual(3); expect(ov.admins).toBeGreaterThanOrEqual(1);
+    expect((await call('GET', `/admin/player?nickname=${victim.nick}`, undefined, adm.h)).json).toMatchObject({ nickname: victim.nick, banned: false, isAdmin: false });
+    expect((await call('GET', `/admin/player?nickname=${uniq()}`, undefined, adm.h)).status).toBe(404);
+    await call('POST', '/reports', { nickname: victim.nick, reason: 'abuse' }, user.h);
+    const open = (await call('GET', '/admin/reports', undefined, adm.h)).json;
+    const rep = open.find((x: { target: string }) => x.target === victim.nick);
+    expect(rep).toBeTruthy();
+    expect((await call('POST', '/admin/moderate', { nickname: victim.nick, action: 'mute', minutes: 15, reason: 'оскорбления' }, adm.h)).status).toBe(200);
+    expect((await call('GET', `/admin/player?nickname=${victim.nick}`, undefined, adm.h)).json.mutedUntil).not.toBeNull();
+    expect((await call('POST', '/admin/moderate', { nickname: victim.nick, action: 'взрыв' }, adm.h)).json.error.code).toBe('bad_action');
+    expect((await call('POST', '/admin/reports/resolve', { id: rep.id, status: 'resolved' }, adm.h)).status).toBe(204);
+    expect((await call('POST', '/admin/moderate', { nickname: adm.nick, action: 'ban' }, adm.h)).json.error.code).toBe('protected');
+    expect((await call('POST', '/admin/moderate', { nickname: victim.nick, action: 'mute', minutes: 5 }, user.h)).status).toBe(403);
+    const log = (await call('GET', '/admin/log', undefined, adm.h)).json;
+    expect(log.slice(0, 2).map((x: { action: string }) => x.action)).toEqual(['report_resolved', 'mute']);
+    expect(log[1]).toMatchObject({ admin: adm.nick, target: victim.nick, details: '15 мин · оскорбления' });
+    await pool.query('update legends.accounts set is_admin = false where id = $1', [adm.id]);
+    expect((await call('GET', '/admin/overview', undefined, adm.h)).status).toBe(403); // роль снята — доступ пропал сразу
+  });
+
+  it('первый администратор назначается по списку ников при запуске', async () => {
+    const u = await mkUser();
+    const app2 = await createApi({ jwtSecret: 'j'.repeat(40), internalKey: KEY, corsOrigin: '*', adminNicknames: [u.nick, uniq()] }, pool);
+    await app2.close();
+    expect((await call('GET', '/admin/me', undefined, u.h)).status).toBe(200);
+  });
 });
