@@ -5,6 +5,7 @@ import type { TeamId } from '@legends/shared';
 import { MatchRoom, cleanName } from './room';
 import type { PlannedPlayer } from './queue';
 import { gameServerConfig } from './config';
+import { ModerationClient } from './moderation';
 import { newMatchId, postResult, type MatchReport } from './report';
 
 export interface GameOptions { players: (PlannedPlayer & { ticket: string })[]; matchId?: string }
@@ -18,6 +19,19 @@ export class GameRoom extends MatchRoom {
   private accountOf = new Map<number, string>(); // owner -> id аккаунта (только для вошедших с токеном)
   private matchId = newMatchId();
   private startedAt = new Date();
+  private moderation = gameServerConfig.report ? new ModerationClient(gameServerConfig.report) : null;
+
+  protected override async mayChat(owner: number): Promise<boolean> {
+    const acc = this.accountOf.get(owner);
+    if (!acc || !this.moderation) return true;
+    const s = await this.moderation.status(acc);
+    return !this.moderation.isMuted(s) && !s.banned;
+  }
+  protected override canHear(listener: number, sender: number): boolean {
+    const l = this.accountOf.get(listener), s = this.accountOf.get(sender);
+    if (!l || !s || !this.moderation) return true;
+    return !this.moderation.peek(s).blockedBy.includes(l); // слушатель заблокировал отправителя
+  }
 
   protected override makeSlots(options?: unknown): HeroSlot[] {
     const opt = options as GameOptions | undefined;
@@ -52,6 +66,8 @@ export class GameRoom extends MatchRoom {
     t.claimed = true;
     this.autoDispose = true;
     this.bind(client, t.owner);
+    const acc = this.accountOf.get(t.owner);
+    if (acc && this.moderation) void this.moderation.status(acc); // прогреваем кэш: блокировки известны к первому сообщению
   }
 
   /** Результат матча уходит в API, если он настроен; у игроков-гостей нет аккаунта — их статистика не пишется. */

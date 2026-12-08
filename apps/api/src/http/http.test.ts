@@ -96,4 +96,58 @@ describe.skipIf(!URL)('HTTP API (Nest + PostgreSQL)', { timeout: 30_000 }, () =>
     expect(hist.json).toHaveLength(1); expect(hist.json[0]).toMatchObject({ heroId: 'mirela', won: true });
     expect((await call('GET', '/me', undefined, bearer(tok))).json.stats.wins).toBe(1);
   });
+
+  const mkUser = async () => { const nick = uniq(); const r = await call('POST', '/auth/register', { nickname: nick, password: 'Надёжный-пароль-1' }); return { nick, id: r.json.profile.id as string, h: bearer(r.json.tokens.accessToken) }; };
+
+  it('друзья: запрос, встречный запрос принимает автоматически, список, удаление', async () => {
+    const a = await mkUser(), b = await mkUser(), c = await mkUser();
+    expect((await call('POST', '/friends/request', { nickname: a.nick }, a.h)).json.error.code).toBe('self');
+    expect((await call('POST', '/friends/request', { nickname: b.nick }, a.h)).json).toEqual({ status: 'requested' });
+    expect((await call('POST', '/friends/request', { nickname: b.nick }, a.h)).json.error.code).toBe('already_requested');
+    expect((await call('GET', '/friends', undefined, b.h)).json.incoming.map((x: { nickname: string }) => x.nickname)).toEqual([a.nick]);
+    expect((await call('POST', '/friends/accept', { nickname: a.nick }, b.h)).status).toBe(204);
+    expect((await call('GET', '/friends', undefined, a.h)).json.friends.map((x: { nickname: string }) => x.nickname)).toEqual([b.nick]);
+    expect((await call('POST', '/friends/request', { nickname: b.nick }, a.h)).json.error.code).toBe('already_friends');
+    expect((await call('POST', '/friends/accept', { nickname: c.nick }, a.h)).json.error.code).toBe('no_request');
+    await call('POST', '/friends/request', { nickname: a.nick }, c.h);
+    expect((await call('POST', '/friends/request', { nickname: c.nick }, a.h)).json).toEqual({ status: 'accepted' });
+    await call('POST', '/friends/remove', { nickname: b.nick }, b.h);
+    expect((await call('GET', '/friends', undefined, a.h)).json.friends.map((x: { nickname: string }) => x.nickname)).toEqual([c.nick]);
+    expect((await call('GET', '/friends')).status).toBe(401);
+    expect((await call('POST', '/friends/request', { nickname: uniq() }, a.h)).status).toBe(404);
+  });
+
+  it('блокировка разрывает дружбу и запрещает запросы в обе стороны; видна игровому серверу', async () => {
+    const a = await mkUser(), b = await mkUser();
+    await call('POST', '/friends/request', { nickname: b.nick }, a.h); await call('POST', '/friends/accept', { nickname: a.nick }, b.h);
+    expect((await call('POST', '/blocks', { nickname: b.nick }, a.h)).status).toBe(204);
+    expect((await call('GET', '/friends', undefined, a.h)).json.friends).toEqual([]);
+    expect((await call('POST', '/friends/request', { nickname: a.nick }, b.h)).json.error.code).toBe('blocked');
+    expect((await call('GET', '/blocks', undefined, a.h)).json.map((x: { nickname: string }) => x.nickname)).toEqual([b.nick]);
+    expect((await call('GET', `/internal/social/${b.id}`)).status).toBe(403);
+    expect((await call('GET', `/internal/social/${b.id}`, undefined, { 'x-internal-key': KEY })).json.blockedBy).toEqual([a.id]);
+    await call('POST', '/blocks/remove', { nickname: b.nick }, a.h);
+    expect((await call('GET', `/internal/social/${b.id}`, undefined, { 'x-internal-key': KEY })).json.blockedBy).toEqual([]);
+  });
+
+  it('жалобы: проверка причины, дубль, свой ник; модерация через внутренний ключ (мут, бан, разбор)', async () => {
+    const a = await mkUser(), b = await mkUser();
+    expect((await call('POST', '/reports', { nickname: b.nick, reason: 'выдумка' }, a.h)).json.error.code).toBe('bad_reason');
+    expect((await call('POST', '/reports', { nickname: a.nick, reason: 'abuse' }, a.h)).json.error.code).toBe('self');
+    const r = await call('POST', '/reports', { nickname: b.nick, reason: 'abuse', details: 'оскорбления в чате' }, a.h);
+    expect(r.status).toBe(201);
+    expect((await call('POST', '/reports', { nickname: b.nick, reason: 'abuse' }, a.h)).json.error.code).toBe('duplicate');
+    const k = { 'x-internal-key': KEY };
+    expect((await call('GET', '/internal/reports')).status).toBe(403);
+    expect((await call('GET', '/internal/reports', undefined, k)).json.some((x: { id: string; target: string }) => x.id === r.json.id && x.target === b.nick)).toBe(true);
+    expect((await call('POST', '/internal/moderation', { nickname: b.nick, action: 'mute', minutes: 30 }, k)).status).toBe(200);
+    expect((await call('GET', `/internal/social/${b.id}`, undefined, k)).json.mutedUntil).not.toBeNull();
+    expect((await call('POST', '/internal/moderation', { nickname: b.nick, action: 'mute', minutes: 0 }, k)).json.error.code).toBe('bad_minutes');
+    await call('POST', '/internal/moderation', { nickname: b.nick, action: 'unmute' }, k);
+    expect((await call('GET', `/internal/social/${b.id}`, undefined, k)).json.mutedUntil).toBeNull();
+    expect((await call('POST', '/internal/reports/resolve', { id: r.json.id, status: 'resolved' }, k)).status).toBe(204);
+    expect((await call('POST', '/internal/reports/resolve', { id: r.json.id, status: 'resolved' }, k)).status).toBe(404);
+    await call('POST', '/internal/moderation', { nickname: b.nick, action: 'ban' }, k);
+    expect((await call('POST', '/auth/login', { nickname: b.nick, password: 'Надёжный-пароль-1' })).json.error.code).toBe('banned');
+  });
 });

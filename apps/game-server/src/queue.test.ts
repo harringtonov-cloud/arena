@@ -43,4 +43,21 @@ describe('подбор матча', () => {
     expect(queueStatus([entry(0, 'a', 0), entry(1, 'b', 300)], 400, cfg)).toEqual({ queued: 2, waitLeftMs: 600 });
     expect(queueStatus([], 0, cfg).queued).toBe(0);
   });
+  it('пати из трёх попадает в одну команду, даже если вошла вперемешку с одиночками', () => {
+    const e = [entry(0), { ...entry(1), party: 'X' }, entry(2), { ...entry(3), party: 'X' }, entry(4), { ...entry(5), party: 'X' }, entry(6), entry(7)];
+    const m = tryFormMatch(e, 0, { ...cfg, queueWaitMs: 0 })!;
+    const teams = new Set(m.players.filter((p) => ['p1', 'p3', 'p5'].includes(p.id)).map((p) => p.team));
+    expect(teams.size).toBe(1);
+    expect(m.players).toHaveLength(8);
+    expect(m.players.filter((p) => p.team === 0).length).toBeLessThanOrEqual(5);
+    expect(m.players.filter((p) => p.team === 1).length).toBeLessThanOrEqual(5);
+  });
+  it('две пати по пять — по разным командам; третья пати не помещается и ждёт', () => {
+    const party = (c: string, from: number, n: number) => Array.from({ length: n }, (_, k) => ({ ...entry(from + k), party: c }));
+    const m = tryFormMatch([...party('A', 0, 5), ...party('B', 5, 5), ...party('C', 10, 3)], 0, cfg)!;
+    expect(m.players).toHaveLength(10);
+    expect(new Set(m.players.filter((p) => +p.id.slice(1) < 5).map((p) => p.team)).size).toBe(1);
+    expect(new Set(m.players.filter((p) => +p.id.slice(1) >= 5).map((p) => p.team)).size).toBe(1);
+    expect(m.players.some((p) => +p.id.slice(1) >= 10)).toBe(false);
+  });
 });

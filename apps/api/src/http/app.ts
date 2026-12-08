@@ -8,6 +8,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { verifyAccessToken, type AccessClaims } from '@legends/auth';
 import { AccountsService, type MatchResult } from '../core/accounts';
 import type { Pool } from '../core/db';
+import { SocialService } from '../core/social';
 import { AttemptLimiter } from '../core/ratelimit';
 import { AppError } from '../core/validation';
 
@@ -61,6 +62,22 @@ class MeController {
   @Get('matches') matches(@Req() req: Req, @Query('limit') limit?: string) { return this.accounts.history(req.account!.sub, Number(limit) || 20); }
 }
 
+@Controller()
+@UseGuards(AuthGuard)
+class SocialController {
+  private readonly rl = new AttemptLimiter(40, 60_000);
+  constructor(@Inject(SocialService) private readonly social: SocialService) {}
+  private limit(req: Req): string { if (!this.rl.take(req.account!.sub)) throw new AppError(429, 'too_many', 'Слишком много действий, подождите минуту'); return req.account!.sub; }
+  @Get('friends') friends(@Req() req: Req) { return this.social.friends(req.account!.sub); }
+  @Post('friends/request') @HttpCode(200) request(@Req() req: Req, @Body() b: { nickname?: unknown }) { return this.social.requestFriend(this.limit(req), b?.nickname); }
+  @Post('friends/accept') @HttpCode(204) async accept(@Req() req: Req, @Body() b: { nickname?: unknown }) { await this.social.acceptFriend(this.limit(req), b?.nickname); }
+  @Post('friends/remove') @HttpCode(204) async remove(@Req() req: Req, @Body() b: { nickname?: unknown }) { await this.social.removeFriend(this.limit(req), b?.nickname); }
+  @Get('blocks') blocks(@Req() req: Req) { return this.social.blocks(req.account!.sub); }
+  @Post('blocks') @HttpCode(204) async block(@Req() req: Req, @Body() b: { nickname?: unknown }) { await this.social.block(this.limit(req), b?.nickname); }
+  @Post('blocks/remove') @HttpCode(204) async unblock(@Req() req: Req, @Body() b: { nickname?: unknown }) { await this.social.unblock(this.limit(req), b?.nickname); }
+  @Post('reports') @HttpCode(201) report(@Req() req: Req, @Body() b: { nickname?: unknown; reason?: unknown; details?: unknown; matchId?: unknown }) { return this.social.report(this.limit(req), b?.nickname, b?.reason, b?.details, b?.matchId); }
+}
+
 @Controller('players')
 class PlayersController {
   constructor(@Inject(AccountsService) private readonly accounts: AccountsService) {}
@@ -69,13 +86,20 @@ class PlayersController {
 
 @Controller()
 class SystemController {
-  constructor(@Inject(AccountsService) private readonly accounts: AccountsService, @Inject(CONFIG) private readonly cfg: ApiConfig) {}
+  constructor(@Inject(AccountsService) private readonly accounts: AccountsService, @Inject(SocialService) private readonly social: SocialService, @Inject(CONFIG) private readonly cfg: ApiConfig) {}
+  private key(req: Req): void {
+    const got = Buffer.from(req.headers['x-internal-key'] ?? ''), want = Buffer.from(this.cfg.internalKey);
+    if (got.length !== want.length || !timingSafeEqual(got, want)) throw new AppError(403, 'forbidden', 'Нет доступа');
+  }
+  @Get('internal/social/:id') status(@Param('id') id: string, @Req() req: Req) { this.key(req); return this.social.gameStatus(id); }
+  @Post('internal/moderation') @HttpCode(200) moderate(@Body() b: { nickname?: unknown; action?: unknown; minutes?: unknown }, @Req() req: Req) { this.key(req); return this.social.moderate(b?.nickname, b?.action, b?.minutes); }
+  @Get('internal/reports') reports(@Req() req: Req, @Query('status') status?: string, @Query('limit') limit?: string) { this.key(req); return this.social.listReports(status, Number(limit) || 50); }
+  @Post('internal/reports/resolve') @HttpCode(204) async resolve(@Body() b: { id?: unknown; status?: unknown }, @Req() req: Req) { this.key(req); await this.social.resolveReport(b?.id, b?.status); }
   @Get('health') health() { return { ok: true, service: 'api' }; }
   /** Только для игрового сервера: общий секрет в заголовке. */
   @Post('internal/matches') @HttpCode(200)
   async match(@Body() b: MatchResult, @Req() req: Req) {
-    const got = Buffer.from(req.headers['x-internal-key'] ?? ''), want = Buffer.from(this.cfg.internalKey);
-    if (got.length !== want.length || !timingSafeEqual(got, want)) throw new AppError(403, 'forbidden', 'Нет доступа');
+    this.key(req);
     return this.accounts.recordMatch(b);
   }
 }
@@ -98,10 +122,11 @@ class AppModule {}
 function buildModule(cfg: ApiConfig, pool: Pool): DynamicModule {
   return {
     module: AppModule,
-    controllers: [AuthController, MeController, PlayersController, SystemController],
+    controllers: [AuthController, MeController, SocialController, PlayersController, SystemController],
     providers: [
       { provide: CONFIG, useValue: cfg },
       { provide: AccountsService, useValue: new AccountsService(pool, cfg.jwtSecret) },
+      { provide: SocialService, useValue: new SocialService(pool) },
       AuthGuard,
     ],
   };
