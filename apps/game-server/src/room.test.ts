@@ -23,7 +23,10 @@ async function join(heroId: string, name: string): Promise<Conn> {
 }
 const until = async (f: () => boolean, ms = 8000) => { const t0 = Date.now(); while (!f()) { if (Date.now() - t0 > ms) throw new Error('таймаут ожидания'); await new Promise((r) => setTimeout(r, 25)); } };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const myPos = (c: Conn) => { const s = c.snaps[c.snaps.length - 1]!; const h = s.heroes.find((x) => x.o === c.start!.owner)!; const t = s.units.find((u) => u[0] === h.id)!; return { x: t[3] / 10, y: t[4] / 10, hp: t[5], id: h.id }; };
+/** Последние известные данные по дельта-снимкам: ищем героя и юнита, шагая от новых снимков к старым. */
+const lastHero = (c: Conn, owner: number) => { for (let i = c.snaps.length - 1; i >= 0; i--) { const h = c.snaps[i]!.heroes.find((x) => x.o === owner); if (h) return h; } return undefined; };
+const lastUnit = (c: Conn, id: number) => { for (let i = c.snaps.length - 1; i >= 0; i--) { const t = c.snaps[i]!.units.find((u) => u[0] === id); if (t) return t; } return undefined; };
+const myPos = (c: Conn) => { const h = lastHero(c, c.start!.owner)!; const t = lastUnit(c, h.id)!; return { x: t[3] / 10, y: t[4] / 10, hp: t[5], id: h.id }; };
 
 describe('сетевая комната', () => {
   it('/health отвечает', async () => {
@@ -84,8 +87,8 @@ describe('сетевая комната', () => {
     const a = await join('gron', 'Игрок А'); const b = await join('kaira', 'Игрок Б');
     await until(() => a.snaps.length > 3 && b.snaps.length > 3 && a.start !== null && b.start !== null);
     expect(a.start!.owner).not.toBe(b.start!.owner);
-    const s = b.snaps[b.snaps.length - 1]!;
-    expect(s.heroes.filter((h) => h.o >= 0).map((h) => h.o).sort()).toEqual([a.start!.owner, b.start!.owner].sort());
+    const owners = [...new Set(b.snaps.flatMap((x) => x.heroes).filter((h) => h.o >= 0).map((h) => h.o))].sort();
+    expect(owners).toEqual([a.start!.owner, b.start!.owner].sort());
     const teams = [a, b].map((c) => c.start!.slots.find((x) => x.owner === c.start!.owner)!.team);
     expect(new Set(teams).size).toBe(2);
     a.room.send(MSG.bye, {}); b.room.send(MSG.bye, {}); await a.room.leave(); await b.room.leave();
