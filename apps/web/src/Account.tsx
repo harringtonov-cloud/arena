@@ -41,7 +41,7 @@ export function Account() {
         <input data-testid="acc-nick" style={input} placeholder="Ник (3–16 символов)" value={nick} maxLength={16} autoCapitalize="off" onChange={(e) => setNick(e.target.value)} />
         <input data-testid="acc-pass" style={input} type="password" placeholder="Пароль (от 8 символов)" value={pass} onChange={(e) => setPass(e.target.value)} />
         {err && <div data-testid="acc-error" style={{ color: colors.danger, margin: '6px 0' }}>{err}</div>}
-        <button data-testid="acc-login" disabled={busy} style={btn} onClick={() => run(async () => { const p = await login(nick, pass); setProfile(p); setNewNick(p.nickname); setHistory(await getHistory()); })}>Войти</button>{' '}
+        <button data-testid="acc-login" disabled={busy} style={btn} onClick={() => run(async () => { const p = await login(nick, pass); adminMe().then(() => setIsAdmin(true)).catch(() => setIsAdmin(false)); setProfile(p); setNewNick(p.nickname); setHistory(await getHistory()); })}>Войти</button>{' '}
         <button data-testid="acc-register" disabled={busy} style={{ ...btn, background: colors.cyan }} onClick={() => run(async () => { const p = await register(nick, pass); setProfile(p); setNewNick(p.nickname); setHistory([]); })}>Регистрация</button>
         <p style={{ color: colors.textMuted, fontSize: 13 }}>Аккаунт нужен, чтобы сохранять статистику и историю матчей. Играть можно и без него, если сервер разрешает гостей.</p>
       </div>
