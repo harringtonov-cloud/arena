@@ -65,3 +65,18 @@ export async function logout(): Promise<void> {
 export const getMe = () => authed('GET', '/me') as Promise<Profile>;
 export const updateMe = (patch: { nickname?: string; avatar?: string }) => authed('PATCH', '/me', patch) as Promise<Profile>;
 export const getHistory = () => authed('GET', '/me/matches?limit=20') as Promise<HistoryItem[]>;
+
+// ---------- социальное (Фаза 9)
+export interface PlayerRef { nickname: string; avatar: string; level: number }
+export interface FriendsView { friends: PlayerRef[]; incoming: PlayerRef[]; outgoing: PlayerRef[] }
+export const REPORT_REASONS: { id: string; label: string }[] = [
+  { id: 'abuse', label: 'Оскорбления' }, { id: 'cheating', label: 'Читы' }, { id: 'afk', label: 'Не играет (AFK)' }, { id: 'spam', label: 'Спам' }, { id: 'other', label: 'Другое' },
+];
+export const getFriends = () => authed('GET', '/friends') as Promise<FriendsView>;
+export const requestFriend = (nickname: string) => authed('POST', '/friends/request', { nickname }) as Promise<{ status: 'requested' | 'accepted' }>;
+export const acceptFriend = (nickname: string) => authed('POST', '/friends/accept', { nickname });
+export const removeFriend = (nickname: string) => authed('POST', '/friends/remove', { nickname });
+export const getBlocks = () => authed('GET', '/blocks') as Promise<PlayerRef[]>;
+export const blockPlayer = (nickname: string) => authed('POST', '/blocks', { nickname });
+export const unblockPlayer = (nickname: string) => authed('POST', '/blocks/remove', { nickname });
+export const reportPlayer = (nickname: string, reason: string, details: string) => authed('POST', '/reports', { nickname, reason, details });

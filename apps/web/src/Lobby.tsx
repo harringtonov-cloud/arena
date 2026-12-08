@@ -16,6 +16,9 @@ export function Lobby({ url, nick, onStart, onBack, onNeedLogin }: { url: string
   const [phase, setPhase] = useState<Phase>('connecting');
   const [err, setErr] = useState('');
   const [status, setStatus] = useState<{ queued: number; waitLeftMs: number } | null>(null);
+  const [party, setParty] = useState<{ code: string | null; size: number }>({ code: null, size: 0 });
+  const [partyErr, setPartyErr] = useState('');
+  const [joinCode, setJoinCode] = useState('');
   const lobby = useRef<Room | null>(null);
   const alive = useRef(true);
 
@@ -32,6 +35,10 @@ export function Lobby({ url, nick, onStart, onBack, onNeedLogin }: { url: string
         if (s.error === 'bad_token') { setErr('Сессия устарела. Войдите заново.'); setPhase('error'); return; }
         setStatus(s);
       });
+      r.onMessage('partyState', (s: { code?: string | null; size?: number; error?: string }) => {
+        if (s.error) { setPartyErr(s.error === 'party_full' ? 'Группа заполнена' : 'Группа не найдена'); return; }
+        setPartyErr(''); setParty({ code: s.code ?? null, size: s.size ?? 0 });
+      });
       r.onMessage('matched', (m: Matched) => {
         setPhase('joining');
         joinGame(client, m.matchId, m.ticket)
@@ -47,7 +54,7 @@ export function Lobby({ url, nick, onStart, onBack, onNeedLogin }: { url: string
 
   const box = { minHeight: '100vh', background: `linear-gradient(160deg, ${colors.navy}, ${colors.graphite})`, color: colors.text, fontFamily: 'system-ui, sans-serif', padding: 16 } as const;
   const btn = { background: colors.gold, color: '#1a1405', border: 0, borderRadius: 14, padding: '12px 22px', fontWeight: 700, fontSize: 16 } as const;
-  const queue = async () => { const token = await getAccessToken(); lobby.current?.send('queue', { heroId, name: nick, ...(token ? { token } : {}) }); setPhase('queued'); };
+  const queue = async () => { const token = await getAccessToken(); lobby.current?.send('queue', { heroId, name: nick, ...(token ? { token } : {}), ...(party.code ? { party: party.code } : {}) }); setPhase('queued'); };
   const cancel = () => { lobby.current?.send('cancel', {}); setPhase('idle'); setStatus(null); };
 
   if (phase === 'error') return <div style={box}><p style={{ color: colors.danger }}>Ошибка: {err}</p><p style={{ color: colors.textMuted }}>Бесплатный сервер просыпается до минуты — попробуйте ещё раз.</p><button style={btn} onClick={onBack}>← Меню</button> <button style={{ ...btn, background: colors.cyan }} onClick={onNeedLogin}>Профиль</button></div>;
@@ -64,6 +71,22 @@ export function Lobby({ url, nick, onStart, onBack, onNeedLogin }: { url: string
           </button>
         ))}
       </div>
+      {phase === 'idle' && (
+        <div style={{ margin: '0 0 12px', padding: 8, borderRadius: 12, background: '#0006' }}>
+          <div style={{ fontSize: 13, color: colors.textMuted }}>Играть с друзьями: группа до 5 человек попадёт в одну команду (все должны нажать «Найти матч»).</div>
+          {party.code ? (
+            <div style={{ marginTop: 6 }}><b data-testid="party-code" style={{ color: colors.gold, letterSpacing: 2 }}>{party.code}</b> · в группе {party.size}/5{' '}
+              <button style={{ ...btn, padding: '4px 10px', fontSize: 13, background: colors.navyLight, color: colors.text }} onClick={() => lobby.current?.send('party', { op: 'leave' })}>Выйти</button></div>
+          ) : (
+            <div style={{ marginTop: 6, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button data-testid="party-create" style={{ ...btn, padding: '6px 12px', fontSize: 14 }} onClick={() => lobby.current?.send('party', { op: 'create' })}>Создать группу</button>
+              <input data-testid="party-input" value={joinCode} maxLength={4} placeholder="Код" autoCapitalize="characters" onChange={(e) => setJoinCode(e.target.value.toUpperCase())} style={{ width: 70, borderRadius: 10, border: 0, padding: 6, fontSize: 16 }} />
+              <button style={{ ...btn, padding: '6px 12px', fontSize: 14, background: colors.cyan }} onClick={() => lobby.current?.send('party', { op: 'join', code: joinCode })}>Войти</button>
+            </div>
+          )}
+          {partyErr && <div style={{ color: colors.danger, fontSize: 13 }}>{partyErr}</div>}
+        </div>
+      )}
       {phase === 'connecting' && <div>Подключение к лобби…</div>}
       {phase === 'idle' && <button data-testid="queue-btn" style={btn} onClick={queue}>Найти матч</button>}
       {phase === 'queued' && (

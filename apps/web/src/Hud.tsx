@@ -1,5 +1,6 @@
 import { colors } from '@legends/ui';
 import { Shop } from './Shop';
+import { Chat } from './Chat';
 import type { GameView, ViewStats } from './engine/view';
 
 const bar = (frac: number, color: string, h = 10) => (
@@ -22,6 +23,7 @@ export function Hud({ s, view, onCast, onRestart, onMenu }: { s: ViewStats; view
       </div>
 
       <Shop m={m} view={view} />
+      <Chat view={view} />
 
       <div style={{ position: 'absolute', left: '50%', bottom: 8, transform: 'translateX(-50%)', width: 'min(360px, 56vw)', color: colors.text, font: '12px system-ui', textShadow: '0 1px 2px #000' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>

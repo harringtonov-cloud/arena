@@ -22,7 +22,9 @@ const LOCAL_OWNER = 0; // владелец героя игрока в локал
 export interface OnlineLink {
   slots: StartInfo['slots']; owner: number;
   drain(): Snapshot[]; send(cmd: ClientCommand): void; close(): void; status(): 'ok' | 'reconnecting' | 'lost';
+  chat?: { log(): ChatLine[]; send(text: string, scope: 'team' | 'all'): void };
 }
+export interface ChatLine { from: string; team: number; scope: 'team' | 'all'; text: string; system?: boolean }
 
 export interface UnitView { id: number; x: number; y: number; team: number; kind: UnitKind; alive: boolean }
 export interface AbilityView { name: string; rank: number; maxRank: number; cd: number; cdTotal: number; mana: number; ready: boolean; canLearn: boolean }
@@ -47,6 +49,8 @@ export interface GameView {
   /** id вражеского юнита под пальцем/курсором или null. */
   pickEnemy(clientX: number, clientY: number): number | null;
   stats(): ViewStats;
+  /** Чат матча (только онлайн). */
+  chat: OnlineLink['chat'] | null;
   dispose(): void;
 }
 export interface ViewOptions { canvas: HTMLCanvasElement; heroId: string; quality: QualityLevel; onQuality?: (q: QualityLevel) => void; online?: OnlineLink }
@@ -283,10 +287,11 @@ export function createGameView(opts: ViewOptions): GameView {
   };
 
   return {
+    chat: online?.chat ?? null,
     command: (cmd) => {
       if (!online) return sim.applyCommand(PLAYER, cmd);
       const c = { ...cmd, seq: ++seq } as ClientCommand;
-      const h = me(); if (!h.alive) return false;
+      const h = me(); if (!h.alive && c.type !== 'buy' && c.type !== 'sell') return false; // покупки разрешены и после смерти
       if (c.type === 'move') { h.moveTarget = { ...c.target }; h.moveDir = null; chasing = false; }
       else if (c.type === 'moveDir') { h.moveDir = { x: c.x, y: c.y }; if (c.x !== 0 || c.y !== 0) { h.moveTarget = null; chasing = false; } }
       else if (c.type === 'stop') { h.moveTarget = null; h.moveDir = null; chasing = false; }

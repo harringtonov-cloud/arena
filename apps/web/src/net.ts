@@ -1,7 +1,7 @@
 import { Client, type Room } from '@colyseus/sdk';
 import { MSG, RECONNECT_SECONDS, type Snapshot, type StartInfo } from '@legends/networking';
 import type { ClientCommand } from '@legends/shared';
-import type { OnlineLink } from './engine/view';
+import type { ChatLine, OnlineLink } from './engine/view';
 
 export interface Connection extends OnlineLink { leave(): Promise<void> }
 
@@ -12,11 +12,13 @@ export async function joinGame(client: Client, matchId: string, ticket: string):
   let queue: Snapshot[] = [];
   let status: 'ok' | 'reconnecting' | 'lost' = 'ok';
   let closed = false;
+  const chatLog: ChatLine[] = [];
 
   const bind = (r: Room) => {
     r.onMessage(MSG.start, (m: StartInfo) => { start = m; });
     r.onMessage(MSG.snapshot, (m: Snapshot) => { queue.push(m); if (queue.length > 60) queue = queue.slice(-30); });
     r.onMessage(MSG.roster, () => {});
+    r.onMessage(MSG.chat, (m: ChatLine) => { chatLog.push(m); if (chatLog.length > 50) chatLog.shift(); });
     r.onLeave(() => { if (!closed) void recover(r.reconnectionToken); });
   };
   const recover = async (token: string) => {
@@ -37,6 +39,7 @@ export async function joinGame(client: Client, matchId: string, ticket: string):
     drain: () => { const q = queue; queue = []; return q; },
     send: (cmd: ClientCommand) => { if (status === 'ok') room.send(MSG.command, cmd); },
     status: () => status,
+    chat: { log: () => chatLog, send: (text, scope) => { if (status === 'ok') room.send(MSG.chat, { text, scope }); } },
     close: () => { closed = true; try { room.send(MSG.bye, {}); void room.leave(); } catch { /* уже закрыто */ } },
     leave: async () => { closed = true; try { room.send(MSG.bye, {}); await room.leave(); } catch { /* уже закрыто */ } },
   };

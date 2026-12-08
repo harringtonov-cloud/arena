@@ -44,7 +44,7 @@ export class MatchRoom extends Room {
     const text = cleanChat(m?.text, BLOCKLIST);
     const hero = this.sim.heroOf(p.owner);
     if (!text || !hero) return;
-    if (!(await this.mayChat(p.owner))) { client.send(MSG.chat, { from: '', team: hero.team, scope: 'all', text: 'Вы не можете писать в чат (мут).', system: true } satisfies ChatMessage); return; }
+    if (!(await this.mayChat(p.owner))) { client.send(MSG.chat, { from: '', team: hero.team as TeamId, scope: 'all', text: 'Вы не можете писать в чат (мут).', system: true } satisfies ChatMessage); return; }
     const scope = m?.scope === 'all' ? 'all' : 'team';
     const msg: ChatMessage = { from: hero.name, team: hero.team as TeamId, scope, text };
     for (const c of this.clients) {

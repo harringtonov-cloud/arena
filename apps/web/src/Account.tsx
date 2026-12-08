@@ -75,6 +75,7 @@ export function Account() {
           <b style={{ color: m.won ? colors.gold : colors.danger }}>{m.won ? 'Победа' : 'Поражение'}</b> · {heroName(m.heroId)} · ⚔ {m.kills} / ☠ {m.deaths} · {Math.round(m.durationS / 60)} мин · +{m.xpGain} опыта
         </div>
       ))}
+      <button data-testid="acc-social" style={{ ...btn, marginTop: 16, marginRight: 8, background: colors.cyan }} onClick={() => go('social')}>Друзья и жалобы</button>
       <button data-testid="acc-logout" style={{ ...btn, marginTop: 16, background: colors.navyLight, color: colors.text }} onClick={() => run(async () => { await logout(); setProfile(null); setPass(''); })}>Выйти</button>
     </div>
   );
