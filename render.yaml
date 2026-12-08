@@ -1,0 +1,61 @@
+# Render Blueprint: три бесплатных сервиса. Подробная инструкция — docs/DEPLOYMENT.md
+envVarGroups:
+  - name: legends-secrets # одни и те же секреты нужны API и игровому серверу
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: INTERNAL_KEY
+        generateValue: true
+
+services:
+  - type: web
+    name: legends-api
+    runtime: node
+    plan: free
+    branch: legends
+    buildCommand: npm install
+    startCommand: npm run start -w @legends/api
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: legends-secrets
+      - key: NODE_VERSION
+        value: 22.12.0
+      - key: DATABASE_URL # строка подключения Supabase (pooler), см. docs/DEPLOYMENT.md
+        sync: false
+      - key: CORS_ORIGIN # адрес сайта, например https://legends-web.onrender.com
+        sync: false
+      - key: ADMIN_NICKNAMES # ваш ник: станет администратором при запуске
+        sync: false
+
+  - type: web
+    name: legends-game
+    runtime: node
+    plan: free
+    branch: legends
+    buildCommand: npm install
+    startCommand: npm run start -w @legends/game-server
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: legends-secrets
+      - key: NODE_VERSION
+        value: 22.12.0
+      - key: API_URL # адрес сервиса legends-api, например https://legends-api.onrender.com
+        sync: false
+      - key: ALLOW_GUESTS # 1 — можно играть без аккаунта, 0 — только с аккаунтом
+        value: "1"
+      - key: QUEUE_WAIT_MS
+        value: "20000"
+
+  - type: web
+    name: legends-web
+    runtime: static
+    branch: legends
+    buildCommand: npm install && npm run build
+    staticPublishPath: apps/web/dist
+    envVars:
+      - key: NODE_VERSION
+        value: 22.12.0
+      - key: VITE_API_URL # https://legends-api.onrender.com
+        sync: false
+      - key: VITE_SERVER_URL # wss://legends-game.onrender.com
+        sync: false
