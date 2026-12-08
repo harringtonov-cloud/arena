@@ -9,6 +9,7 @@
 ## Шаг 1. Строка подключения к базе
 Supabase → ваш проект → **Connect** → вкладка **Session pooler** → скопируйте строку вида  
 `postgres://postgres.xxxx:[ПАРОЛЬ]@aws-0-….pooler.supabase.com:5432/postgres`, подставьте пароль от базы.
+- Если вкладки нет: в окне Connect найдите выпадающий список **Method** (Direct connection / Session pooler / Transaction pooler) или соберите строку вручную: `postgres://postgres.<ref проекта>:<пароль>@aws-0-<регион>.pooler.supabase.com:5432/postgres` (у новых проектов хост может начинаться с `aws-1-`; точный хост покажет Connect).
 - Нужен именно **Session pooler (порт 5432)**: он работает по IPv4 и поддерживает блокировки миграций. «Transaction pooler» (порт 6543) не подходит.
 - Строку никому не показывайте и не вставляйте в код или чат: она только для настроек Render.
 
