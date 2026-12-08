@@ -22,6 +22,22 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Боевой запуск API и игрового сервера (как на Render)
+        env:
+          DATABASE_URL: postgres://postgres:test@localhost:5432/legends
+          JWT_SECRET: ci-secret-ci-secret-ci-secret-ci-secret
+          INTERNAL_KEY: ci-internal-key-1234567890
+          ADMIN_NICKNAMES: CiAdmin
+        run: |
+          PORT=3101 npm run start -w @legends/api > api.log 2>&1 &
+          API=$!
+          PORT=2601 API_URL=http://localhost:3101 npm run start -w @legends/game-server > game.log 2>&1 &
+          GAME=$!
+          for i in $(seq 1 40); do curl -sf localhost:3101/health && curl -sf localhost:2601/health && break; sleep 1; done
+          curl -sf localhost:3101/health && curl -sf localhost:2601/health
+          curl -s -o /dev/null -w "register %{http_code}\n" -X POST localhost:3101/auth/register -H 'content-type: application/json' -d '{"nickname":"CiAdmin","password":"Надёжный-пароль-1"}'
+          kill $API $GAME || true
+          cat api.log game.log
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
       - uses: actions/upload-artifact@v4
