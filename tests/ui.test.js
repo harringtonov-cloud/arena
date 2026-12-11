@@ -15,6 +15,7 @@ async function player(browser, name) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 780 } }), page = await ctx.newPage();
   page.on('pageerror', e => errors.push(name + ': ' + e.message));
   await page.goto(BASE);
+  await page.locator('#lock').click({ position: { x: 100, y: 300 } }); // экран блокировки телефона
   await page.locator('button.ico', { hasText: 'Арена' }).first().click();
   await page.locator('input[placeholder^="Имя"]').fill(name);
   await page.locator('input[type=password]').fill('secret-' + name);
