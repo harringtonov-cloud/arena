@@ -14,6 +14,7 @@ const errors = [];
 async function player(browser, name) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 780 } }), page = await ctx.newPage();
   page.on('pageerror', e => errors.push(name + ': ' + e.message));
+  await page.addInitScript(() => { try { localStorage.setItem('mini-android:installed', JSON.stringify(['arena'])); } catch (e) {} });
   await page.goto(BASE);
   await page.locator('#lock').dispatchEvent('pointerup'); // экран блокировки телефона
   try { await page.locator('button.ico', { hasText: 'Арена' }).first().click({ timeout: 8000 }); } catch (e) { console.log('ОТЛАДКА ошибки страницы:', errors.join(' | '), '| иконок:', await page.locator('button.ico').count(), '| lock gone:', await page.locator('#lock.gone').count(), '| текст:', (await page.locator('body').innerText()).slice(0, 300).replace(/\n/g, ' / ')); throw e; }
