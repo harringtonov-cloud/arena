@@ -11,3 +11,5 @@ jobs:
         with: { node-version: 22 }
       - run: npm install
       - run: npm test
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - run: node tests/ui.test.js
