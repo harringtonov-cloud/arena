@@ -42,10 +42,10 @@ async function player(browser, name) {
   await b.getByText('Жалоба на Анна').waitFor();
   await b.getByRole('button', { name: 'Отправить' }).click();
   await b.getByText('Жалоба отправлена').waitFor({ timeout: 8000 });
-  await b.getByRole('button', { name: 'Назад' }).click();
+  await b.getByRole('button', { name: 'Назад' }).last().click();
 
   // комната и чат
-  await a.getByRole('button', { name: 'Назад' }).click();
+  await a.getByRole('button', { name: 'Назад' }).last().click();
   await a.getByRole('button', { name: /Создать комнату/ }).click();
   await a.getByRole('button', { name: 'Создать комнату' }).click();
   await a.getByText(/^Комната /).waitFor({ timeout: 20000 });
@@ -53,7 +53,7 @@ async function player(browser, name) {
   // Борис видит комнату друга в списке и заходит по коду
   await b.getByRole('button', { name: /Друзья и жалобы/ }).click();
   await b.getByText('комната ' + code).waitFor({ timeout: 8000 });
-  await b.getByRole('button', { name: 'Назад' }).click();
+  await b.getByRole('button', { name: 'Назад' }).last().click();
   await b.getByRole('button', { name: /Создать комнату/ }).click();
   await b.getByPlaceholder('КОД').fill(code); await b.getByRole('button', { name: 'Войти по коду' }).click();
   await b.getByText('Чат комнаты').waitFor({ timeout: 15000 });
