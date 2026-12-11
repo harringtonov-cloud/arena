@@ -1933,8 +1933,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function init(key) {
       var ks = Object.keys(HEROES);
       G = { u: [], t: 0, fx: [], tx: [], feed: [], over: 0, paused: false, live: false, hcd: 0, tk: [0, 0], twk: [0, 0], resp: [], open: [false, false], endShown: false };
-      function tw(team, lane, y) { G.u.push({ k: 'tw', team: team, lane: lane, x: lane, y: y, hp: 900, mhp: 900, r: 15, dmg: 32, rng: 92, cd: 70, cdt: 0 }); }
-      LANES.forEach(function (lx) { tw(0, lx, WH - 250); tw(0, lx, WH - 150); tw(1, lx, 250); tw(1, lx, 150); });
+      function tw(team, lane, y, ord) { G.u.push({ k: 'tw', ord: ord, team: team, lane: lane, x: lane, y: y, hp: 900, mhp: 900, r: 15, dmg: 32, rng: 92, cd: 70, cdt: 0 }); }
+      LANES.forEach(function (lx) { tw(0, lx, WH - 350, 0); tw(0, lx, WH - 250, 1); tw(0, lx, WH - 150, 2); tw(1, lx, 350, 0); tw(1, lx, 250, 1); tw(1, lx, 150, 2); });
       G.u.push({ k: 'base', team: 0, x: BX, y: WH - 45, hp: 2200, mhp: 2200, r: 26 });
       G.u.push({ k: 'base', team: 1, x: BX, y: 45, hp: 2200, mhp: 2200, r: 26 });
       var P = mkHero(0, key, LANES[1]); G.P = P;
@@ -1956,13 +1956,20 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function spd(u) { return u.sp * (u.buff > 0 ? 1.3 : 1) * (u.slow > 0 ? 0.5 : 1); }
     function dmgOf(u) { return u.dmg * (u.buff > 0 ? 1.5 : 1); }
     function goTo(u, x, y, sp) { var dx = x - u.x, dy = y - u.y, m = Math.hypot(dx, dy); if (m > sp) { u.x += dx / m * sp; u.y += dy / m * sp; } else { u.x = x; u.y = y; } }
+    /* как в MOBA: внутреннюю башню нельзя бить, пока жива внешняя на той же линии; базу — пока не пала вся линия */
+    function shielded(o) {
+      if (o.k === 'base') return !G.open[o.team];
+      if (o.k !== 'tw') return false;
+      return G.u.some(function (t) { return t.k === 'tw' && !t.gone && t.team === o.team && t.lane === o.lane && t.ord < o.ord; });
+    }
+    function laneDown(team) { return LANES.some(function (l) { return !G.u.some(function (t) { return t.k === 'tw' && !t.gone && t.team === team && t.lane === l; }); }); }
     function towersAlive(team) { return G.u.filter(function (o) { return o.k === 'tw' && o.team === team && !o.gone; }).length; }
     function nearest(u, range, skipN) {
       var best = null, bd = 1e9;
       G.u.forEach(function (o) {
         if (o.team === u.team || o.gone || o.dead) return;
         if (o.team === 2 && (skipN || u.k === 'm')) return;
-        if (o.k === 'base' && !G.open[o.team]) return;
+        if (shielded(o)) return;
         var d = D(u, o); if (d <= range + o.r && d < bd) { bd = d; best = o; }
       });
       return best;
@@ -2001,7 +2008,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     }
     function hitAmt(a, b, amt) {
       if (b.gone || b.dead) return;
-      if (b.k === 'base' && !G.open[b.team]) return;
+      if (shielded(b)) return;
       var dealt = Math.min(amt, b.hp); b.hp -= amt; b.hit = 4; if (b.k !== 'm' || Math.random() < .5) fx({ k: 'spark', x: b.x, y: b.y, life: 6 });
       if (b.k === 'n' && a.k === 'h' && dealt > 0) a.hp = Math.min(a.mhp, a.hp + dealt);
       if (a.vamp) a.hp = Math.min(a.mhp, a.hp + amt * a.vamp);
@@ -2026,7 +2033,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         var t = null, bd = 1e9;
         G.u.forEach(function (o) {
           if (o.team === u.team || o.gone || o.dead) return;
-          if (o.k === 'base' && !G.open[o.team]) return;
+          if (shielded(o)) return;
           var dist = D(u, o); if (dist > s.range + o.r) return;
           var score = dist - (o.k === 'h' ? 60 : 0); if (score < bd) { bd = score; t = o; }
         });
@@ -2134,7 +2141,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       if (G.net) { netStep(); return; }
       if (G.over || G.paused) return;
       G.t++;
-      G.open = [towersAlive(0) <= 3, towersAlive(1) <= 3];
+      G.open = [laneDown(0), laneDown(1)];
       if (G.t % 60 === 0) G.hero.forEach(function (h) { h.gold += 2; });
       if (G.t % 600 === 30) spawnWave();
       if (G.hcd > 0) G.hcd--;
