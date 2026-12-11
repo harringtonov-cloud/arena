@@ -26,7 +26,7 @@ const until = async (f, ms = 5000) => { const t = Date.now(); while (!f()) { if 
   assert.equal((await get('/api/social', B.token)).incoming[0].name, 'Анна');
   assert.equal((await post('/api/friend', { op: 'accept', name: 'Анна' }, B.token)).friends[0].name, 'Анна');
   assert.equal((await get('/api/social', A.token)).friends[0].name, 'Борис');
-  assert.equal((await get('/api/social', 'плохой')).err, 'auth');
+  assert.equal((await get('/api/social', 'bad-token')).err, 'auth');
 
   // чат и друзья в комнате
   const a = await sock(), b = await sock(), c = await sock();
@@ -51,7 +51,7 @@ const until = async (f, ms = 5000) => { const t = Date.now(); while (!f()) { if 
   assert.equal((await post('/api/report', { name: 'Анна', reason: 'нет' }, B.token)).err, 'Выберите причину');
   assert.equal((await post('/api/report', { name: 'Анна', reason: 'abuse', text: 'оскорбляла' }, B.token)).ok, 1);
   assert.equal((await post('/api/report', { name: 'Борис', reason: 'abuse' }, B.token)).err, 'Нельзя пожаловаться на себя');
-  assert.equal((await post('/api/report', { name: 'Анна', reason: 'abuse' }, 'плохой')).err, 'auth');
+  assert.equal((await post('/api/report', { name: 'Анна', reason: 'abuse' }, 'bad-token')).err, 'auth');
   [a, b, c2].forEach(w => w.close());
   console.log('социальные функции Арены: всё работает');
 })().then(() => { srv.kill(); process.exit(0); }).catch(e => { console.error('ОШИБКА:', e); srv.kill(); process.exit(1); });
