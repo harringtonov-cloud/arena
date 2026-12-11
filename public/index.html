@@ -1,5 +1,15 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-<title>Мини Android</title>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><style>
+/* только игра: без рамки телефона, всегда горизонтально */
+#status,#nav,#lock,#pick,#home,#cam,#banner,#recents{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#000}
+#screen{inset:0!important}
+#phone{max-width:none!important;width:100%!important;height:100%!important;border-radius:0!important;border:0!important;box-shadow:none!important}
+@media (orientation:portrait){
+ #phone{position:fixed!important;top:0;left:100%;width:100vh!important;height:100vw!important;width:100dvh!important;height:100dvw!important;transform-origin:0 0;transform:rotate(90deg)}
+}
+</style>
+</head><body>
+<title>Арена</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Roboto+Mono:wght@400;500&display=swap">
 <style>
 /* Layout: one phone, edge to edge on small screens, framed device on wide screens.
@@ -1183,6 +1193,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
   ];
   CAT.forEach(function (c) { ICONS[c.id] = c.icon; });
   var APPS = BASE.slice();
+  store.set('installed', ['arena']); store.set('instv', { arena: 3 }); store.set('device', 'one');
   var installed = (store.get('installed', []) || []).filter(function (id) { return CAT.some(function (c) { return c.id === id; }); });
   function rebuildApps() {
     APPS.length = 0;
@@ -2565,7 +2576,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         h('div', { style: 'color:var(--os-sub)' }, 'Ваш счёт ' + P.kills + '/' + P.deaths + ', уровень ' + P.lvl),
         h('div', {}, '💎 +' + gain + ' (' + (win ? 'победа 300' : 'участие 100') + ', убийства ' + P.kills * 20 + ', башни ' + tw * 30 + ', боссы ' + bk * 100 + ')'),
         h('button', { class: 'btn primary', onclick: function () { pickView(); } }, 'Играть ещё'),
-        h('button', { class: 'btn', onclick: function () { goHome(); } }, 'Выйти')));
+        h('button', { class: 'btn', onclick: function () { pickView(); } }, 'Выйти')));
     }
     function renderShop() {
       var P = G.P;
@@ -2586,7 +2597,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     }
     function doHeal() { if (G && !G.over && !G.P.dead && G.hcd <= 0) { var P = G.P; P.hp = Math.min(P.mhp, P.hp + P.mhp * 0.25); G.hcd = 1800; fx({ k: 'ring', x: P.x, y: P.y, r: 30, life: 18, c: '#2e9e6b' }); } }
 
-    function toLand(dx, dy) { return rot ? { x: dy, y: -dx } : { x: dx, y: dy }; }
+    function toLand(dx, dy) { return (rot || window.matchMedia('(orientation:portrait)').matches) ? { x: dy, y: -dx } : { x: dx, y: dy }; }
     function jmove(e) {
       var r = joy.getBoundingClientRect(), p = toLand(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)), m = Math.hypot(p.x, p.y), max = r.width / 2 - 6;
       if (m > max) { p.x *= max / m; p.y *= max / m; }
@@ -2635,7 +2646,9 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function setPc(v) { store.set('pc', v ? 1 : 0); if (v) phone.setAttribute('data-pc', ''); else phone.removeAttribute('data-pc'); }
     var pcSaved = store.get('pc', null);
     if (pcSaved === 1 || (pcSaved === null && window.innerWidth >= 900 && window.matchMedia && matchMedia('(pointer:fine)').matches)) phone.setAttribute('data-pc', '');
-    function pcCard() {
+    function pcCard() { return null;
+    }
+    function pcCardOld() {
       var on = phone.hasAttribute('data-pc');
       return h('div', { class: 'card stack', style: 'margin-bottom:12px' },
         h('b', {}, '🖥 Версия для ПК: ' + (on ? 'включена' : 'выключена')),
@@ -2659,7 +2672,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         h('div', { class: 'stack' }, nm, pw, st,
           h('button', { class: 'btn primary', onclick: function () { go('login'); } }, 'Войти'),
           h('button', { class: 'btn', onclick: function () { go('reg'); } }, 'Создать аккаунт'),
-          h('button', { class: 'btn', onclick: function () { goHome(); } }, 'Выйти'))));
+          h('button', { class: 'btn', onclick: function () { pickView(); } }, 'Выйти'))));
     }
     function pickView() {
       netLeave(); G = null; btns = null; jend(); atkHeld = false;
@@ -2679,8 +2692,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         AUTH && NET.ok ? h('button', { class: 'btn', style: 'width:100%;margin-bottom:12px', onclick: function () { friendsView(''); } }, '👥 Друзья и жалобы') : null,
         h('div', { class: 'card stack', style: 'margin-bottom:12px' }, h('b', {}, 'Онлайн 3 на 3'),
           NET.ok ? h('button', { class: 'btn primary', onclick: function () { onlineView(); } }, 'Создать комнату / Войти по коду') : h('span', { style: 'color:var(--os-sub);font-size:13px' }, 'Онлайн работает только в версии на Render. Здесь — бой против ботов.')),
-        h('div', { class: 'stack' }, Object.keys(HEROES).map(heroCard)),
-        h('button', { class: 'btn', style: 'margin-top:12px', onclick: function () { goHome(); } }, 'Выйти')));
+        h('div', { class: 'stack' }, Object.keys(HEROES).map(heroCard))));
     }
 
     function boxStyle(cw) { return rot ? 'position:absolute;left:0;top:0;width:' + VW + 'px;height:' + VH + 'px;transform-origin:0 0;transform:translateX(' + cw + 'px) rotate(90deg);overflow:hidden;background:#000' : 'position:absolute;inset:0;overflow:hidden;background:#000'; }
@@ -3158,7 +3170,10 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     $('#pick').hidden = false;
   }
   renderHome(); apply(); tick(); renderLock(); setInterval(tick, 1000);
-  if (!store.get('device', null)) showPick();
+  $('#lock').classList.add('gone');
+  var _gh = goHome; goHome = function () { launch('arena'); };
+  launch('arena');
+  document.addEventListener('pointerdown', function fs() { document.removeEventListener('pointerdown', fs); try { var d = document.documentElement; (d.requestFullscreen ? d.requestFullscreen() : Promise.reject()).then(function () { return screen.orientation.lock('landscape'); }).catch(function () {}); } catch (e) {} });
   setTimeout(function () { pending().forEach(function (c) { notify('store', 'Обновление: ' + c.name, 'Доступна версия ' + verOf(c)); }); }, 1500);
 })();
 </script>
