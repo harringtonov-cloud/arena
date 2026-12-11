@@ -16,7 +16,7 @@ async function player(browser, name) {
   page.on('pageerror', e => errors.push(name + ': ' + e.message));
   await page.goto(BASE);
   await page.locator('#lock').dispatchEvent('pointerup'); // экран блокировки телефона
-  await page.locator('button.ico', { hasText: 'Арена' }).first().click();
+  try { await page.locator('button.ico', { hasText: 'Арена' }).first().click({ timeout: 8000 }); } catch (e) { console.log('ОТЛАДКА ошибки страницы:', errors.join(' | '), '| иконок:', await page.locator('button.ico').count(), '| lock gone:', await page.locator('#lock.gone').count(), '| текст:', (await page.locator('body').innerText()).slice(0, 300).replace(/\n/g, ' / ')); throw e; }
   await page.locator('input[placeholder^="Имя"]').fill(name);
   await page.locator('input[type=password]').fill('secret-' + name);
   await page.getByRole('button', { name: 'Создать аккаунт' }).click();
