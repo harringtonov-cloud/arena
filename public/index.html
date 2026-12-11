@@ -1826,7 +1826,30 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
   /* ---------- Arena: original 3v3 MOBA ---------- */
   function appArena(el) {
     /*SIM-START*/
-    var WW = 420, WH = 900, BX = 210, LANES = [70, 210, 350], VW = 360, VH = 620;
+    var WW = 800, WH = 800, LANES = [0, 1, 2], VW = 360, VH = 620;
+    /* квадратная карта 800x800. Линии заданы в экранных координатах (база синих слева внизу, красных справа вверху) */
+    var LPS = [
+      [[96, 704], [84, 560], [84, 330], [96, 200], [140, 128], [210, 92], [330, 84], [560, 84], [704, 96]],
+      [[96, 704], [200, 560], [300, 470], [400, 400], [500, 330], [600, 240], [704, 96]],
+      [[96, 704], [240, 716], [470, 716], [590, 708], [660, 672], [704, 600], [716, 470], [716, 240], [704, 96]]
+    ];
+    function S2W(sx, sy) { return { x: sy, y: WH - sx }; }
+    var LP = LPS.map(function (l) { return l.map(function (q) { return S2W(q[0], q[1]); }); });
+    var BASEP = [S2W(62, 738), S2W(738, 62)];
+    function lanePt(i, f) {
+      var P = LP[i], tot = 0, k; for (k = 1; k < P.length; k++) tot += Math.hypot(P[k].x - P[k - 1].x, P[k].y - P[k - 1].y);
+      var want = tot * f, acc = 0;
+      for (k = 1; k < P.length; k++) { var sg = Math.hypot(P[k].x - P[k - 1].x, P[k].y - P[k - 1].y); if (acc + sg >= want) { var t = (want - acc) / sg; return { x: P[k - 1].x + (P[k].x - P[k - 1].x) * t, y: P[k - 1].y + (P[k].y - P[k - 1].y) * t }; } acc += sg; }
+      return { x: P[P.length - 1].x, y: P[P.length - 1].y };
+    }
+    function spawnAt(team, lane) { var P = LP[lane], q = team ? P[P.length - 1] : P[0]; return { x: q.x + rand(21) - 10, y: q.y + rand(21) - 10 }; }
+    function goLane(u, sp) {
+      var P = LP[u.lane], dir = u.team ? -1 : 1, last = dir > 0 ? P.length - 1 : 0;
+      if (u.wp === undefined) u.wp = u.team ? P.length - 2 : 1;
+      var q = P[u.wp];
+      if (Math.hypot(q.x - u.x, q.y - u.y) < 14 && u.wp !== last) { u.wp += dir; q = P[u.wp]; }
+      goTo(u, q.x + (u.ox || 0), q.y + (u.oy || 0), sp);
+    }
 
     function B(nm, d, r, cd, sl) { return { nm: nm, t: 'burst', d: d, r: r, cd: cd, slow: sl ? 1 : 0 }; }
     function S(nm, d, range, cd, sl) { return { nm: nm, t: 'shot', d: d, range: range, cd: cd, slow: sl ? 1 : 0 }; }
@@ -1895,7 +1918,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       { id: 'crown', n: 'Венец', cost: 650, d: '−20% перезарядки, +15% силы', f: function (u) { u.cdr = Math.min(0.45, u.cdr + 0.2); u.amp += 0.15; } },
       { id: 'ring', n: 'Кольцо', cost: 350, d: '−15% перезарядки умений', f: function (u) { u.cdr = Math.min(0.45, u.cdr + 0.15); } }
     ];
-    var CAMPS = [{ x: 130, y: 340, b: 0 }, { x: 290, y: 340, b: 0 }, { x: 130, y: 560, b: 0 }, { x: 290, y: 560, b: 0 }, { x: 210, y: 450, b: 1 }];
+    var CAMPS = [[170, 350], [350, 170], [270, 200], [630, 450], [450, 630], [530, 600]].map(function (q) { var w = S2W(q[0], q[1]); return { x: w.x, y: w.y, b: 0 }; });
     var REQ = [1, 2, 4];
     var G = null, cv = null, g = null, C0 = null, jx = 0, jy = 0, joyOn = false, atkHeld = false, keys = {};
     var box = null, ov = null, btns = null, joy = null, knob = null;
@@ -1907,36 +1930,37 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
 
     function mkHero(team, key, lane) {
       var C = HEROES[key];
-      return { k: 'h', team: team, key: key, n: C.n, sk: C.sk, lane: lane, x: BX + (lane - BX) * 0.3, y: team ? 70 : WH - 70, hp: C.hp, mhp: C.hp, r: 12, dmg: C.dmg, rng: C.rng, cd: C.cd, cdt: 0, sp: C.sp, lvl: 1, xp: 0, gold: 300, amp: 0, vamp: 0, cdr: 0, cds: [0, 0, 0], buff: 0, slow: 0, dead: false, rs: 0, kills: 0, deaths: 0, items: [], fv: { x: 0, y: team ? 1 : -1 } };
+      var sp0 = spawnAt(team, lane);
+      return { k: 'h', team: team, key: key, n: C.n, sk: C.sk, lane: lane, wp: team ? LP[lane].length - 2 : 1, x: sp0.x, y: sp0.y, hp: C.hp, mhp: C.hp, r: 12, dmg: C.dmg, rng: C.rng, cd: C.cd, cdt: 0, sp: C.sp, lvl: 1, xp: 0, gold: 300, amp: 0, vamp: 0, cdr: 0, cds: [0, 0, 0], buff: 0, slow: 0, dead: false, rs: 0, kills: 0, deaths: 0, items: [], fv: { x: 0, y: team ? 1 : -1 } };
     }
     function spawnCamp(c) {
       G.u.push({ k: 'n', team: 2, x: c.x, y: c.y, hx: c.x, hy: c.y, c: c, hp: c.b ? 1500 : 420, mhp: c.b ? 1500 : 420, r: c.b ? 16 : 10, dmg: c.b ? 32 : 14, rng: c.b ? 40 : 30, cd: 60, cdt: 0, sp: 1 });
     }
-    var BOSSP = { turtle: { x: 355, y: 450, hp: 2600, dmg: 46, rng: 46, r: 17, at: 3600, rs: 10800, n: 'Черепаха' }, lord: { x: 65, y: 450, hp: 6500, dmg: 95, rng: 50, r: 22, at: 28800, rs: 18000, n: 'Лорд' } };
+    var BOSSP = { turtle: { x: S2W(610, 610).x, y: S2W(610, 610).y, hp: 2600, dmg: 46, rng: 46, r: 17, at: 3600, rs: 10800, n: 'Черепаха' }, lord: { x: S2W(190, 190).x, y: S2W(190, 190).y, hp: 6500, dmg: 95, rng: 50, r: 22, at: 28800, rs: 18000, n: 'Лорд' } };
     function spawnBoss(k) {
       var B = BOSSP[k], c = { x: B.x, y: B.y, b: 1, boss: k };
       G.u.push({ k: 'n', team: 2, x: B.x, y: B.y, hx: B.x, hy: B.y, c: c, hp: B.hp, mhp: B.hp, r: B.r, dmg: B.dmg, rng: B.rng, cd: 70, cdt: 0, sp: 0.9 });
       feed(k === 'lord' ? 'Появился Лорд!' : 'Появилась Черепаха');
     }
-    function nearLane(x) { var b = LANES[0]; LANES.forEach(function (l) { if (Math.abs(l - x) < Math.abs(b - x)) b = l; }); return b; }
+    function nearLane(x, y) { var b = 0, bd = 1e9; LP.forEach(function (P, i) { P.forEach(function (q) { var d = Math.hypot(q.x - x, q.y - y); if (d < bd) { bd = d; b = i; } }); }); return b; }
     function bossKill(b, a) {
       var k = b.c.boss; G.resp.push({ t: G.t + BOSSP[k].rs, boss: k });
       if (a.team > 1) return;
       feed((a.team === 0 ? 'Ваша команда' : 'Враги') + ' убили: ' + BOSSP[k].n);
       G.hero.forEach(function (h) { if (h.team === a.team) { h.gold += k === 'lord' ? 300 : 150; giveXp(h, k === 'lord' ? 300 : 150); h.bossK = (h.bossK || 0) + 1; } });
       if (k === 'lord') {
-        var lx = nearLane(b.x);
-        G.u.push({ k: 'm', lord: true, team: a.team, lane: lx, x: lx, y: a.team ? 90 : WH - 90, ox: 0, hp: 2800, mhp: 2800, r: 12, dmg: 130, rng: 44, cd: 60, cdt: 0, sp: 0.55 });
+        var lx = nearLane(b.x, b.y), ls = spawnAt(a.team, lx);
+        G.u.push({ k: 'm', lord: true, team: a.team, lane: lx, wp: a.team ? LP[lx].length - 2 : 1, x: ls.x, y: ls.y, ox: 0, oy: 0, hp: 2800, mhp: 2800, r: 12, dmg: 130, rng: 44, cd: 60, cdt: 0, sp: 0.55 });
         feed('Лорд идёт по линии!');
       }
     }
     function init(key) {
       var ks = Object.keys(HEROES);
       G = { u: [], t: 0, fx: [], tx: [], feed: [], over: 0, paused: false, live: false, hcd: 0, tk: [0, 0], twk: [0, 0], resp: [], open: [false, false], endShown: false };
-      function tw(team, lane, y, ord) { G.u.push({ k: 'tw', ord: ord, team: team, lane: lane, x: lane, y: y, hp: 900, mhp: 900, r: 15, dmg: 32, rng: 92, cd: 70, cdt: 0 }); }
-      LANES.forEach(function (lx) { tw(0, lx, WH - 350, 0); tw(0, lx, WH - 250, 1); tw(0, lx, WH - 150, 2); tw(1, lx, 350, 0); tw(1, lx, 250, 1); tw(1, lx, 150, 2); });
-      G.u.push({ k: 'base', team: 0, x: BX, y: WH - 45, hp: 2200, mhp: 2200, r: 26 });
-      G.u.push({ k: 'base', team: 1, x: BX, y: 45, hp: 2200, mhp: 2200, r: 26 });
+      function tw(team, lane, f, ord) { var tp = lanePt(lane, f); G.u.push({ k: 'tw', ord: ord, team: team, lane: lane, x: tp.x, y: tp.y, hp: 900, mhp: 900, r: 15, dmg: 32, rng: 92, cd: 70, cdt: 0 }); }
+      LANES.forEach(function (lx) { tw(0, lx, .38, 0); tw(0, lx, .26, 1); tw(0, lx, .15, 2); tw(1, lx, .62, 0); tw(1, lx, .74, 1); tw(1, lx, .85, 2); });
+      G.u.push({ k: 'base', team: 0, x: BASEP[0].x, y: BASEP[0].y, hp: 2200, mhp: 2200, r: 26 });
+      G.u.push({ k: 'base', team: 1, x: BASEP[1].x, y: BASEP[1].y, hp: 2200, mhp: 2200, r: 26 });
       var P = mkHero(0, key, LANES[1]); G.P = P;
       var others = ks.filter(function (k) { return k !== key; }).sort(function () { return Math.random() - 0.5; });
       var a1 = mkHero(0, others[0], LANES[0]), a2 = mkHero(0, others[1], LANES[2]);
@@ -1949,7 +1973,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function spawnWave() {
       LANES.forEach(function (lx) {
         for (var i = 0; i < 3; i++) [0, 1].forEach(function (team) {
-          G.u.push({ k: 'm', team: team, lane: lx, x: lx + rand(9) - 4, y: team ? 75 + i * 12 : WH - 75 - i * 12, ox: rand(13) - 6, hp: 110, mhp: 110, r: 5, dmg: 9, rng: 22, cd: 50, cdt: 0, sp: 0.7 });
+          var P = LP[lx], s0 = team ? P[P.length - 1] : P[0], s1 = team ? P[P.length - 2] : P[1], fd = norm(s1.x - s0.x, s1.y - s0.y);
+          G.u.push({ k: 'm', team: team, lane: lx, wp: team ? P.length - 2 : 1, x: s0.x + rand(9) - 4 - fd.x * i * 12, y: s0.y + rand(9) - 4 - fd.y * i * 12, ox: rand(13) - 6, oy: rand(13) - 6, hp: 110, mhp: 110, r: 5, dmg: 9, rng: 22, cd: 50, cdt: 0, sp: 0.7 });
         });
       });
     }
@@ -2062,7 +2087,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function minion(u) {
       var t = nearest(u, 70);
       if (t) { if (D(u, t) > u.rng + t.r) goTo(u, t.x, t.y, u.sp); else if (u.cdt <= 0) { faceTo(u, t); u.atkt = 10; hitAmt(u, t, u.dmg); u.cdt = u.cd; } }
-      else goTo(u, u.lane + u.ox, u.team ? WH - 50 : 50, u.sp);
+      else goLane(u, u.sp);
     }
     function tower(u) {
       var best = null, bd = 1e9, hero = null;
@@ -2096,11 +2121,10 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       }
     }
     function ai(u) {
-      var homeY = u.team ? 60 : WH - 60;
       if (G.t % 180 === 0 && u.items.length < 6) buy(u, ITEMS[rand(ITEMS.length)]);
       if (u.hp < u.mhp * 0.3) u.ret = true;
       if (u.ret && u.hp > u.mhp * 0.85) u.ret = false;
-      if (u.ret) { goTo(u, BX, homeY, spd(u)); return; }
+      if (u.ret) { goTo(u, BASEP[u.team].x, BASEP[u.team].y, spd(u)); return; }
       var t = nearest(u, 130, true);
       if (t) {
         var d = D(u, t), rr = u.rng + t.r;
@@ -2109,7 +2133,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         if (d > rr - 4) goTo(u, t.x, t.y, spd(u));
         if (d <= rr && u.cdt <= 0) attack(u, t);
         botSkills(u, t, d);
-      } else goTo(u, u.lane, u.team ? WH - 80 : 80, spd(u) * 0.95);
+      } else goLane(u, spd(u) * 0.95);
     }
     function playerAct(u) {
       var lx = jx + (keys.d || keys.ArrowRight ? 1 : 0) - (keys.a || keys.ArrowLeft ? 1 : 0);
@@ -2128,8 +2152,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       if (u.k === 'h') {
         for (var i = 0; i < 3; i++) if (u.cds[i] > 0) u.cds[i]--;
         if (u.buff > 0) u.buff--; if (u.slow > 0) u.slow--;
-        if (u.dead) { u.rs--; if (u.rs <= 0) { u.dead = false; u.hp = u.mhp; u.x = BX + (u.lane - BX) * 0.3; u.y = u.team ? 70 : WH - 70; } return; }
-        if (Math.abs(u.y - (u.team ? 60 : WH - 60)) < 100) u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.03 / 60);
+        if (u.dead) { u.rs--; if (u.rs <= 0) { u.dead = false; u.hp = u.mhp; var q0 = spawnAt(u.team, u.lane); u.x = q0.x; u.y = q0.y; u.wp = u.team ? LP[u.lane].length - 2 : 1; } return; }
+        if (D(u, BASEP[u.team]) < 130) u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.03 / 60);
         if (u === G.P) playerAct(u); else ai(u);
         return;
       }
@@ -2178,59 +2202,73 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       b.fillStyle = gr; b.fillRect(0, 0, LW, LH);
       for (i = 0; i < 1100; i++) { var gx = rnd() * LW, gy = rnd() * LH; b.strokeStyle = rnd() < .5 ? 'rgba(255,255,255,.08)' : 'rgba(0,40,0,.12)'; b.lineWidth = 1; b.beginPath(); b.moveTo(gx, gy); b.lineTo(gx + 1.5, gy - 4); b.stroke(); }
       for (i = 0; i < 80; i++) dot(b, rnd() * LW, rnd() * LH, 1.4, ['#fff3a8', '#ffd0e0', '#ffffff'][i % 3]);
-      b.fillStyle = 'rgba(8,60,20,.17)'; rrect(b, 150, 104, 600, 74, 30); b.fill(); rrect(b, 150, 242, 600, 74, 30); b.fill();
-      var lanes = LANES.map(function (lx) { return lx; });
-      /* river */
-      function riverPath() { b.beginPath(); for (var y = -6; y <= LH + 6; y += 6) { var x = 450 + Math.sin(y / 26) * 6; if (y < 0) b.moveTo(x, y); else b.lineTo(x, y); } }
+      var dense = [];
+      LPS.forEach(function (pts) { for (var k = 1; k < pts.length; k++) { var n = Math.ceil(Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]) / 10); for (var m = 0; m <= n; m++) dense.push([pts[k - 1][0] + (pts[k][0] - pts[k - 1][0]) * m / n, pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * m / n]); } });
+      var BS = [[62, 738], [738, 62]];
+      /* река по диагонали от верхнего левого угла к нижнему правому */
+      function riverPath() { b.beginPath(); for (var t = -20; t <= 820; t += 10) { var rx = t + Math.sin(t / 38) * 12, ry = t - Math.sin(t / 38) * 12; if (t === -20) b.moveTo(rx, ry); else b.lineTo(rx, ry); } }
       b.lineCap = 'round'; b.lineJoin = 'round';
-      riverPath(); b.strokeStyle = '#d8c690'; b.lineWidth = 64; b.stroke();
-      riverPath(); b.strokeStyle = '#3d93d4'; b.lineWidth = 50; b.stroke();
-      riverPath(); b.strokeStyle = '#5eb0e6'; b.lineWidth = 34; b.stroke();
-      for (i = 0; i < 26; i++) { var ry = rnd() * LH, rx = 450 + Math.sin(ry / 26) * 6 + (rnd() - .5) * 28; b.strokeStyle = 'rgba(255,255,255,.4)'; b.lineWidth = 1.4; b.beginPath(); b.moveTo(rx - 5, ry); b.quadraticCurveTo(rx, ry - 2, rx + 5, ry); b.stroke(); }
-      /* lanes */
-      lanes.forEach(function (ly) {
-        b.fillStyle = '#c9a76d'; b.fillRect(0, ly - 30, LW, 60);
-        b.fillStyle = 'rgba(255,240,200,.18)'; b.fillRect(0, ly - 18, LW, 36);
-        b.fillStyle = '#a98448'; b.fillRect(0, ly - 31, LW, 2); b.fillRect(0, ly + 29, LW, 2);
-        for (var k = 0; k < 120; k++) dot(b, rnd() * LW, ly + (rnd() - .5) * 54, 1 + rnd() * 1.6, rnd() < .5 ? '#b5925a' : '#dcc088');
-        /* bridge */
-        b.fillStyle = '#7d5530'; b.fillRect(450 - 34, ly - 34, 68, 68);
-        b.fillStyle = '#a77a49'; b.fillRect(450 - 32, ly - 32, 64, 64);
-        b.strokeStyle = 'rgba(60,35,15,.55)'; b.lineWidth = 1;
-        for (var p = -28; p <= 28; p += 8) { b.beginPath(); b.moveTo(450 + p, ly - 32); b.lineTo(450 + p, ly + 32); b.stroke(); }
-        b.fillStyle = '#5c3b1e'; b.fillRect(450 - 34, ly - 34, 68, 3); b.fillRect(450 - 34, ly + 31, 68, 3);
+      riverPath(); b.strokeStyle = '#d8c690'; b.lineWidth = 70; b.stroke();
+      riverPath(); b.strokeStyle = '#3d93d4'; b.lineWidth = 56; b.stroke();
+      riverPath(); b.strokeStyle = '#5eb0e6'; b.lineWidth = 38; b.stroke();
+      for (i = 0; i < 40; i++) { var rt = rnd() * 800, rx2 = rt + (rnd() - .5) * 26, ry2 = rt + (rnd() - .5) * 26; b.strokeStyle = 'rgba(255,255,255,.4)'; b.lineWidth = 1.4; b.beginPath(); b.moveTo(rx2 - 5, ry2); b.quadraticCurveTo(rx2, ry2 - 2, rx2 + 5, ry2); b.stroke(); }
+      /* линии: изогнутые дорожки */
+      function lanePath(pts) { b.beginPath(); b.moveTo(pts[0][0], pts[0][1]); for (var k = 1; k < pts.length - 1; k++) b.quadraticCurveTo(pts[k][0], pts[k][1], (pts[k][0] + pts[k + 1][0]) / 2, (pts[k][1] + pts[k + 1][1]) / 2); b.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]); }
+      LPS.forEach(function (pts) {
+        lanePath(pts); b.strokeStyle = '#a98448'; b.lineWidth = 66; b.stroke();
+        lanePath(pts); b.strokeStyle = '#c9a76d'; b.lineWidth = 60; b.stroke();
+        lanePath(pts); b.strokeStyle = 'rgba(255,240,200,.2)'; b.lineWidth = 36; b.stroke();
       });
-      /* bases */
+      for (i = 0; i < dense.length; i += 2) dot(b, dense[i][0] + (rnd() - .5) * 50, dense[i][1] + (rnd() - .5) * 50, 1 + rnd() * 1.4, rnd() < .5 ? '#b5925a' : '#dcc088');
+      /* мосты там, где линия пересекает реку */
+      LPS.forEach(function (pts) {
+        var bi = 0, bd = 1e9; dense.forEach(function (q, k) { }); 
+        var arr = []; for (var k = 1; k < pts.length; k++) { var n2 = Math.ceil(Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]) / 6); for (var m = 0; m <= n2; m++) arr.push([pts[k - 1][0] + (pts[k][0] - pts[k - 1][0]) * m / n2, pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * m / n2]); }
+        arr.forEach(function (q, k) { var d = Math.abs(q[0] - q[1]); if (d < bd) { bd = d; bi = k; } });
+        var q0 = arr[Math.max(0, bi - 3)], q1 = arr[Math.min(arr.length - 1, bi + 3)], an = Math.atan2(q1[1] - q0[1], q1[0] - q0[0]);
+        b.save(); b.translate(arr[bi][0], arr[bi][1]); b.rotate(an);
+        b.fillStyle = '#5c3b1e'; b.fillRect(-42, -36, 84, 72); b.fillStyle = '#7d5530'; b.fillRect(-40, -33, 80, 66); b.fillStyle = '#a77a49'; b.fillRect(-38, -31, 76, 62);
+        b.strokeStyle = 'rgba(60,35,15,.55)'; b.lineWidth = 1; for (var pp = -34; pp <= 34; pp += 8) { b.beginPath(); b.moveTo(pp, -31); b.lineTo(pp, 31); b.stroke(); }
+        b.restore();
+      });
+      /* базы */
       [0, 1].forEach(function (t) {
-        var x0 = t === 0 ? -20 : LW - 120;
-        b.fillStyle = TEAMC[t].m; b.globalAlpha = .22; rrect(b, x0, 6, 140, LH - 12, 40); b.fill(); b.globalAlpha = 1;
-        b.fillStyle = '#b9b5aa'; rrect(b, x0 + 6, 18, 128, LH - 36, 36); b.fill();
-        b.strokeStyle = 'rgba(70,60,50,.28)'; b.lineWidth = 1;
-        for (var gx2 = x0 + 6; gx2 <= x0 + 134; gx2 += 24) { b.beginPath(); b.moveTo(gx2, 18); b.lineTo(gx2, LH - 18); b.stroke(); }
-        for (var gy2 = 18; gy2 <= LH - 18; gy2 += 24) { b.beginPath(); b.moveTo(x0 + 6, gy2); b.lineTo(x0 + 134, gy2); b.stroke(); }
-        b.strokeStyle = TEAMC[t].m; b.lineWidth = 3; rrect(b, x0 + 6, 18, 128, LH - 36, 36); b.stroke();
-        b.fillStyle = TEAMC[t].m; b.globalAlpha = .3; b.beginPath(); b.arc(t === 0 ? 50 : LW - 50, LH / 2, 46, 0, 7); b.fill(); b.globalAlpha = 1;
-        b.strokeStyle = TEAMC[t].l; b.lineWidth = 2; b.beginPath(); b.arc(t === 0 ? 50 : LW - 50, LH / 2, 46, 0, 7); b.stroke();
+        var bx0 = BS[t][0], by0 = BS[t][1];
+        b.fillStyle = TEAMC[t].m; b.globalAlpha = .22; b.beginPath(); b.arc(bx0, by0, 108, 0, 7); b.fill(); b.globalAlpha = 1;
+        b.fillStyle = '#b9b5aa'; b.beginPath(); b.arc(bx0, by0, 98, 0, 7); b.fill();
+        b.strokeStyle = 'rgba(70,60,50,.28)'; b.lineWidth = 1; for (var q = -96; q <= 96; q += 24) { b.beginPath(); b.moveTo(bx0 + q, by0 - 96); b.lineTo(bx0 + q, by0 + 96); b.stroke(); b.beginPath(); b.moveTo(bx0 - 96, by0 + q); b.lineTo(bx0 + 96, by0 + q); b.stroke(); }
+        b.save(); b.globalCompositeOperation = 'destination-over'; b.restore();
+        b.strokeStyle = TEAMC[t].m; b.lineWidth = 4; b.beginPath(); b.arc(bx0, by0, 98, 0, 7); b.stroke();
+        b.fillStyle = TEAMC[t].m; b.globalAlpha = .3; b.beginPath(); b.arc(bx0, by0, 52, 0, 7); b.fill(); b.globalAlpha = 1;
+        b.strokeStyle = TEAMC[t].l; b.lineWidth = 2; b.beginPath(); b.arc(bx0, by0, 52, 0, 7); b.stroke();
       });
-      /* camps */
+      /* лагеря и ямы боссов */
       var cp = CAMPS.map(function (q) { return { x: WH - q.y, y: q.x, b: q.b }; });
+      Object.keys(BOSSP).forEach(function (k) { cp.push({ x: WH - BOSSP[k].y, y: BOSSP[k].x, b: 1 }); });
       cp.forEach(function (q) {
-        ell(b, q.x, q.y + 4, q.b ? 40 : 28, q.b ? 28 : 20, 'rgba(120,90,50,.55)');
-        ell(b, q.x, q.y + 2, q.b ? 32 : 22, q.b ? 22 : 15, 'rgba(160,125,75,.6)');
-        for (var s = 0; s < 6; s++) { var a = s * 1.05; ell(b, q.x + Math.cos(a) * (q.b ? 36 : 25), q.y + 4 + Math.sin(a) * (q.b ? 25 : 17), 4, 3, '#8d8f93'); }
+        ell(b, q.x, q.y + 4, q.b ? 44 : 28, q.b ? 31 : 20, 'rgba(120,90,50,.55)');
+        ell(b, q.x, q.y + 2, q.b ? 35 : 22, q.b ? 24 : 15, 'rgba(160,125,75,.6)');
+        for (var s2 = 0; s2 < 6; s2++) { var a2 = s2 * 1.05; ell(b, q.x + Math.cos(a2) * (q.b ? 40 : 25), q.y + 4 + Math.sin(a2) * (q.b ? 28 : 17), 4, 3, '#8d8f93'); }
       });
-      /* trees */
+      function farFromLane(x, y, d) { for (var k = 0; k < dense.length; k++) if (Math.abs(dense[k][0] - x) < d && Math.abs(dense[k][1] - y) < d && Math.hypot(dense[k][0] - x, dense[k][1] - y) < d) return false; return true; }
+      function jungle(x, y, dl, dr) {
+        if (x < 14 || y < 14 || x > LW - 14 || y > LH - 14) return false;
+        if (Math.abs(x - y) / 1.414 < dr) return false;
+        if (Math.hypot(x - BS[0][0], y - BS[0][1]) < 125 || Math.hypot(x - BS[1][0], y - BS[1][1]) < 125) return false;
+        for (var k = 0; k < cp.length; k++) if (Math.hypot(x - cp[k].x, y - cp[k].y) < 58) return false;
+        return farFromLane(x, y, dl);
+      }
+      /* кусты */
+      for (i = 0; i < 90; i++) { var kx = rnd() * LW, ky = rnd() * LH; if (jungle(kx, ky, 52, 48)) { ell(b, kx, ky + 3, 17, 10, 'rgba(10,60,25,.5)'); ell(b, kx - 7, ky, 11, 8, '#2f8a45'); ell(b, kx + 7, ky - 1, 11, 8, '#2f8a45'); ell(b, kx, ky - 4, 10, 7, '#3fa356'); } }
+      /* деревья */
       var ts = [], tries = 0;
-      while (ts.length < 95 && tries++ < 900) {
-        var tx = 20 + rnd() * (LW - 40), ty = 8 + rnd() * (LH - 10), ok = true;
-        lanes.forEach(function (ly) { if (Math.abs(ty - ly) < 46) ok = false; });
-        if (Math.abs(tx - 450) < 50 || tx < 130 || tx > LW - 130) ok = false;
-        cp.forEach(function (q) { if (Math.hypot(tx - q.x, ty - q.y) < 56) ok = false; });
-        ts.forEach(function (q) { if (Math.hypot(tx - q.x, (ty - q.y) * 1.4) < 24) ok = false; });
+      while (ts.length < 150 && tries++ < 3000) {
+        var tx = 14 + rnd() * (LW - 28), ty = 14 + rnd() * (LH - 28);
+        if (!jungle(tx, ty, 54, 46)) continue;
+        var ok = true; ts.forEach(function (q) { if (Math.hypot(tx - q.x, (ty - q.y) * 1.4) < 26) ok = false; });
         if (ok) ts.push({ x: tx, y: ty, s: .8 + rnd() * .35 });
       }
       ts.sort(function (p, q) { return p.y - q.y; }).forEach(function (q) { tree(b, q.x, q.y, q.s); });
-      for (i = 0; i < 40; i++) { var bx = 20 + rnd() * (LW - 40), by = rnd() * LH, okb = true; lanes.forEach(function (ly) { if (Math.abs(by - ly) < 40) okb = false; }); if (Math.abs(bx - 450) < 46 || bx < 125 || bx > LW - 125) okb = false; if (okb) { dot(b, bx, by, 5, '#3c9548'); dot(b, bx + 4, by + 1, 4, '#4eae57'); dot(b, bx - 3, by + 2, 3.5, '#2f7e3b'); } }
       return c;
     }
 
