@@ -45,7 +45,6 @@ async function player(browser, name) {
   await b.getByRole('button', { name: 'Назад' }).last().click();
 
   // комната и чат
-  await a.getByRole('button', { name: 'Назад' }).last().click();
   await a.getByRole('button', { name: /Создать комнату/ }).click();
   await a.getByRole('button', { name: 'Создать комнату' }).click();
   await a.getByText(/^Комната /).waitFor({ timeout: 20000 });
