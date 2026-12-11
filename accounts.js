@@ -101,5 +101,5 @@ module.exports = function (cfg) {
     const a = await get(key); if (!a) return null;
     a.save.cry += gain; a.save.games++; if (win) a.save.wins++; a.last = Date.now(); await put(key, a); return pub(a);
   }
-  return { auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get };
+  return { auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put };
 };

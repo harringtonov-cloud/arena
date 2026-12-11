@@ -67,6 +67,15 @@ const HERO_DEF = mkSim(rnd, noStore).HEROES, KEYS = Object.keys(HERO_DEF);
 const ACC = require('./accounts')({ dir: __dirname, priceOf: k => (HERO_DEF[k] ? HERO_DEF[k].price || 0 : null) });
 
 const rooms = new Map();
+const onlineOf = key => { for (const R of rooms.values()) if (R.players.some(p => p.key === key)) return { room: R.started ? null : R.code }; return null; };
+const SOC = require('./social')(ACC, onlineOf);
+const BAD = String(process.env.CHAT_BLOCKLIST || '').toLowerCase().split(',').map(w => w.trim()).filter(w => w.length >= 3);
+function cleanChat(t) {
+  let x = String(t == null ? '' : t).slice(0, 400).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e]/g, ' ').replace(/\s+/g, ' ').trim();
+  x = x.replace(/(https?:\/\/|www\.)\S+/gi, '***');
+  BAD.forEach(w => { x = x.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => '*'.repeat(m.length)); });
+  return x.slice(0, 100).trim();
+}
 const AL = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode = () => { let c; do { c = Array.from({ length: 4 }, () => AL[rnd(AL.length)]).join(''); } while (rooms.has(c)); return c; };
 const send = (ws, o) => { try { if (ws.readyState === 1) ws.send(JSON.stringify(o)); } catch (e) {} };
@@ -78,7 +87,7 @@ function roomInfo(R) {
 }
 function addPlayer(R, ws, m) {
   const A = m._acc, own = A.acc.save.own.filter(k => KEYS.includes(k));
-  const p = { id: ++PID, ws, key: A.key, own, name: A.acc.disp, hero: own.includes(m.hero) ? m.hero : own[0] || KEYS[0], team: humans(R, 0) <= humans(R, 1) ? 0 : 1 };
+  const p = { id: ++PID, ws, key: A.key, bl: (A.acc.soc && A.acc.soc.bl) || [], mute: A.acc.muteUntil || 0, lastChat: 0, own, name: A.acc.disp, hero: own.includes(m.hero) ? m.hero : own[0] || KEYS[0], team: humans(R, 0) <= humans(R, 1) ? 0 : 1 };
   R.players.push(p); ws.P = p; ws.R = R; if (!R.host) R.host = p; return p;
 }
 function startRoom(R) {
@@ -135,6 +144,9 @@ app.post('/api/auth', wrap(async (req, res) => {
   const b = req.body || {}; res.json(await ACC.auth(b.mode === 'reg' ? 'reg' : 'login', b.name, b.pass));
 }));
 app.get('/api/me', wrap(async (req, res) => { const m = await ACC.me(bearer(req)); res.json(m ? { save: ACC.pub(m.acc), name: m.acc.disp } : { err: 'auth' }); }));
+app.get('/api/social', wrap(async (req, res) => res.json(await SOC.get(bearer(req)))));
+app.post('/api/friend', wrap(async (req, res) => { if (limited(req, 40)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await SOC.act(bearer(req), String(b.op), b.name)); }));
+app.post('/api/report', wrap(async (req, res) => { if (limited(req, 20)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await SOC.report(bearer(req), b.name, String(b.reason), b.text)); }));
 app.post('/api/buy', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.buy(bearer(req), String((req.body || {}).hero))); }));
 app.post('/api/reward', wrap(async (req, res) => { if (limited(req, 30)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await ACC.reward(bearer(req), b.gain, !!b.win)); }));
 const server = http.createServer(app), wss = new WebSocketServer({ server, path: '/ws' });
@@ -162,7 +174,13 @@ function handle(ws, m) {
       if (J.players.length >= 6) return send(ws, { t: 'err', m: 'Комната полна' });
       addPlayer(J, ws, m); roomInfo(J);
     } else if (!R) return;
-    else if (!R.started) {
+    else if (m.t === 'chat') {
+      const p = ws.P, now = Date.now(), text = cleanChat(m.m);
+      if (!text || now - p.lastChat < 1200) return;
+      if (p.mute > now) return send(ws, { t: 'chat', n: '', m: 'Вам запрещено писать в чат.', sys: 1 });
+      p.lastChat = now;
+      R.players.forEach(q => { if (q === p || !q.bl.includes(p.key)) send(q.ws, { t: 'chat', n: p.name, m: text, team: p.team, me: q === p ? 1 : 0 }); });
+    } else if (!R.started) {
       if (m.t === 'hero' && ws.P.own.includes(m.hero)) { ws.P.hero = m.hero; roomInfo(R); }
       else if (m.t === 'team' && (m.team === 0 || m.team === 1) && humans(R, m.team) < 3) { ws.P.team = m.team; roomInfo(R); }
       else if (m.t === 'start' && R.host === ws.P) startRoom(R);

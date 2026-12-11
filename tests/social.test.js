@@ -1,0 +1,57 @@
+'use strict';
+/* Проверка друзей, жалоб и чата на настоящем сервере (файловое хранилище, без Supabase). Запуск: node tests/social.test.js */
+const { spawn } = require('child_process'), assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path');
+const WebSocket = require('ws');
+const PORT = 3400 + Math.floor(Math.random() * 400), BASE = 'http://127.0.0.1:' + PORT;
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'arena-'));
+for (const f of ['server.js', 'accounts.js', 'social.js']) fs.copyFileSync(path.join(__dirname, '..', f), path.join(tmp, f));
+fs.cpSync(path.join(__dirname, '..', 'public'), path.join(tmp, 'public'), { recursive: true });
+fs.symlinkSync(path.join(__dirname, '..', 'node_modules'), path.join(tmp, 'node_modules'));
+const srv = spawn('node', ['server.js'], { cwd: tmp, env: { ...process.env, PORT: String(PORT), CHAT_BLOCKLIST: 'плохоеслово', SUPABASE_URL: '', SUPABASE_KEY: '' }, stdio: 'inherit' });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const post = async (p, b, tok) => (await fetch(BASE + p, { method: 'POST', headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: JSON.stringify(b) })).json();
+const get = async (p, tok) => (await fetch(BASE + p, { headers: { authorization: 'Bearer ' + tok } })).json();
+const sock = () => new Promise((res, rej) => { const ws = new WebSocket('ws://127.0.0.1:' + PORT + '/ws'); ws.msgs = []; ws.on('message', d => ws.msgs.push(JSON.parse(d))); ws.on('open', () => res(ws)); ws.on('error', rej); });
+const until = async (f, ms = 5000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error('таймаут'); await sleep(30); } };
+
+(async () => {
+  for (let i = 0; i < 100; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch (e) {} await sleep(100); }
+  const A = await post('/api/auth', { mode: 'reg', name: 'Анна', pass: 'secret1' }), B = await post('/api/auth', { mode: 'reg', name: 'Борис', pass: 'secret2' }), C = await post('/api/auth', { mode: 'reg', name: 'Вера', pass: 'secret3' });
+  assert(A.token && B.token && C.token, 'регистрация');
+
+  // друзья
+  assert.equal((await post('/api/friend', { op: 'add', name: 'Борис' }, A.token)).outgoing.length, 1);
+  assert.equal((await post('/api/friend', { op: 'add', name: 'Борис' }, A.token)).err, 'Запрос уже отправлен');
+  assert.equal((await post('/api/friend', { op: 'add', name: 'Анна' }, A.token)).err, 'Это вы сами');
+  assert.equal((await get('/api/social', B.token)).incoming[0].name, 'Анна');
+  assert.equal((await post('/api/friend', { op: 'accept', name: 'Анна' }, B.token)).friends[0].name, 'Анна');
+  assert.equal((await get('/api/social', A.token)).friends[0].name, 'Борис');
+  assert.equal((await get('/api/social', 'плохой')).err, 'auth');
+
+  // чат и друзья в комнате
+  const a = await sock(), b = await sock(), c = await sock();
+  a.send(JSON.stringify({ t: 'create', token: A.token })); await until(() => a.msgs.some(m => m.t === 'room'));
+  const code = a.msgs.filter(m => m.t === 'room').pop().code;
+  assert.equal((await get('/api/social', B.token)).friends[0].room, code, 'друг видит код комнаты');
+  b.send(JSON.stringify({ t: 'join', code, token: B.token })); c.send(JSON.stringify({ t: 'join', code, token: C.token }));
+  await until(() => b.msgs.some(m => m.t === 'room') && c.msgs.some(m => m.t === 'room'));
+  // Вера блокирует Анну: сообщений Анны не увидит
+  await post('/api/friend', { op: 'block', name: 'Анна' }, C.token);
+  // блок учитывается при входе в комнату, поэтому Вера перезаходит
+  c.close(); await sleep(200); const c2 = await sock(); c2.send(JSON.stringify({ t: 'join', code, token: C.token })); await until(() => c2.msgs.some(m => m.t === 'room'));
+  a.send(JSON.stringify({ t: 'chat', m: 'привет https://evil.example ты плохоеслово' }));
+  await until(() => b.msgs.some(m => m.t === 'chat'));
+  const got = b.msgs.find(m => m.t === 'chat'); assert.equal(got.n, 'Анна'); assert(!/evil/.test(got.m) && !/плохоеслово/.test(got.m), 'ссылка и слово убраны: ' + got.m);
+  assert(a.msgs.some(m => m.t === 'chat' && m.me === 1), 'автор видит своё сообщение');
+  await sleep(300); assert(!c2.msgs.some(m => m.t === 'chat'), 'заблокировавший не получил сообщение');
+  a.send(JSON.stringify({ t: 'chat', m: 'второе сразу' })); await sleep(300);
+  assert.equal(b.msgs.filter(m => m.t === 'chat').length, 1, 'частые сообщения отбрасываются');
+
+  // жалобы
+  assert.equal((await post('/api/report', { name: 'Анна', reason: 'нет' }, B.token)).err, 'Выберите причину');
+  assert.equal((await post('/api/report', { name: 'Анна', reason: 'abuse', text: 'оскорбляла' }, B.token)).ok, 1);
+  assert.equal((await post('/api/report', { name: 'Борис', reason: 'abuse' }, B.token)).err, 'Нельзя пожаловаться на себя');
+  assert.equal((await post('/api/report', { name: 'Анна', reason: 'abuse' }, 'плохой')).err, 'auth');
+  [a, b, c2].forEach(w => w.close());
+  console.log('социальные функции Арены: всё работает');
+})().then(() => { srv.kill(); process.exit(0); }).catch(e => { console.error('ОШИБКА:', e); srv.kill(); process.exit(1); });

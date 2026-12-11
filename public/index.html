@@ -2676,6 +2676,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         h('div', { class: 'card', style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px' }, h('b', {}, '💎 Кристаллы: ' + SV.cry), h('span', { style: 'color:var(--os-sub);font-size:13px' }, 'Героев: ' + SV.own.length + ' из ' + Object.keys(HEROES).length + ' · Побед: ' + SV.wins + '/' + SV.games)),
         h('p', { class: 'note-p', style: 'margin:0 0 12px' }, 'Бой 3 на 3 в горизонтальном режиме. Кристаллы дают за победу, убийства, башни и боссов. Откройте новых героев!'),
         pcCard(),
+        AUTH && NET.ok ? h('button', { class: 'btn', style: 'width:100%;margin-bottom:12px', onclick: function () { friendsView(''); } }, '👥 Друзья и жалобы') : null,
         h('div', { class: 'card stack', style: 'margin-bottom:12px' }, h('b', {}, 'Онлайн 3 на 3'),
           NET.ok ? h('button', { class: 'btn primary', onclick: function () { onlineView(); } }, 'Создать комнату / Войти по коду') : h('span', { style: 'color:var(--os-sub);font-size:13px' }, 'Онлайн работает только в версии на Render. Здесь — бой против ботов.')),
         h('div', { class: 'stack' }, Object.keys(HEROES).map(heroCard)),
@@ -2722,16 +2723,23 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       heal.addEventListener('pointerdown', function (e) { e.preventDefault(); if (G && !G.paused) { if (G.net) netSend({ t: 'heal' }); else doHeal(); } });
       var shopB = rb('Лавка', 'right:58px;top:8px', 42, 'Лавка'), pauseB = rb('II', 'right:10px;top:8px', 42, 'Пауза');
       shopB.addEventListener('click', openShop); pauseB.addEventListener('click', openPause);
+      var chatB = null, chatOv = null;
+      if (net) {
+        chatB = rb('💬', 'right:106px;top:8px', 42, 'Чат');
+        chatB.addEventListener('click', function () { var t = prompt('Сообщение команде и соперникам', ''); if (t && t.trim()) netSend({ t: 'chat', m: t.trim() }); });
+        chatOv = h('div', { style: 'position:absolute;left:50%;top:6px;transform:translateX(-50%);max-width:46%;font:12px var(--fu);color:#fff;text-shadow:0 1px 2px #000;pointer-events:none;z-index:4' });
+        NET.ovEl = chatOv; NET.logEl = null; setTimeout(chatPaint, 0);
+      }
       ov = h('div', { style: 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.62);padding:12px;box-sizing:border-box;z-index:5' });
       btns = { sk: [s1, s2, s3], heal: heal };
-      box = h('div', { style: boxStyle(cw) }, cv, joy, atk, s1, s2, s3, heal, shopB, pauseB, ov);
+      box = h('div', { style: boxStyle(cw) }, cv, joy, atk, s1, s2, s3, heal, shopB, pauseB, chatB, chatOv, ov);
       el.replaceChildren(box);
       G.live = true; if (!net) { draw(); updBtns(); }
     }
     /* ---------- ONLINE (клиент) ---------- */
-    var NET = { ws: null, room: null, me: null, buf: [], L: {}, flip: false, gen: 0, hero: null, lk: '', ka: 0, ok: !!document.querySelector('meta[name=arena-server]'), name: 'Игрок' + (100 + rand(900)) };
+    var NET = { chat: [], logEl: null, ovEl: null, ws: null, room: null, me: null, buf: [], L: {}, flip: false, gen: 0, hero: null, lk: '', ka: 0, ok: !!document.querySelector('meta[name=arena-server]'), name: 'Игрок' + (100 + rand(900)) };
     function netSend(o) { try { if (NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(o)); } catch (e) {} }
-    function netLeave() { NET.gen++; clearInterval(NET.inv); try { if (NET.ws) { var w = NET.ws; NET.ws = null; w.close(); } } catch (e) {} NET.room = null; NET.buf = []; NET.L = {}; }
+    function netLeave() { NET.gen++; clearInterval(NET.inv); try { if (NET.ws) { var w = NET.ws; NET.ws = null; w.close(); } } catch (e) {} NET.room = null; NET.buf = []; NET.L = {}; NET.chat = []; NET.logEl = NET.ovEl = null; }
     function netConnect(then, status) {
       var n = 0, gen = ++NET.gen;
       (function go() {
@@ -2754,6 +2762,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function netMsg(e) {
       var m; try { m = JSON.parse(e.data); } catch (x) { return; }
       if (m.t === 'reward') { setSave(m.save); }
+      else if (m.t === 'chat') { NET.chat.push(m); if (NET.chat.length > 40) NET.chat.shift(); chatPaint(); }
       else if (m.t === 'room') { NET.room = m; if (!G) lobbyView(); }
       else if (m.t === 'err') { if (m.auth) { logout(); return; } if (!G) { var q = el.querySelector('.nerr'); if (q) q.textContent = m.m; else onlineView(m.m); } }
       else if (m.t === 'start') { NET.me = m.me; NET.flip = m.team === 1; NET.buf = []; NET.L = {}; start(null, m); }
@@ -2808,6 +2817,56 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       draw(); G.f = (G.f || 0) + 1; if (G.f % 6 === 0) updBtns();
       if (G.over) showEnd();
     }
+    /* ---------- чат комнаты и боя ---------- */
+    function chatLine(c) { return c.sys ? h('div', { style: 'color:#e57373' }, c.m) : h('div', {}, h('b', { style: 'color:' + (TEAMC[c.team] ? TEAMC[c.team].m : 'inherit') }, c.n + ': '), c.m); }
+    function chatPaint() {
+      if (NET.logEl && NET.logEl.isConnected) { NET.logEl.replaceChildren.apply(NET.logEl, NET.chat.slice(-30).map(chatLine)); NET.logEl.scrollTop = 1e6; }
+      if (NET.ovEl && NET.ovEl.isConnected) NET.ovEl.replaceChildren.apply(NET.ovEl, NET.chat.slice(-4).map(chatLine));
+    }
+    function chatBox() {
+      var log = h('div', { style: 'height:110px;overflow:auto;font-size:13px;padding:6px 8px;border:1px solid var(--os-line);border-radius:12px;background:var(--os-card)' });
+      var inp = h('input', { class: 'in', maxlength: '100', placeholder: 'Сообщение в комнату', style: 'flex:1' });
+      function send() { var t = inp.value.trim(); if (!t) return; inp.value = ''; netSend({ t: 'chat', m: t }); }
+      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') send(); });
+      NET.logEl = log; setTimeout(chatPaint, 0);
+      return h('div', { class: 'stack', style: 'margin-top:10px' }, h('b', {}, 'Чат комнаты'), log, h('div', { class: 'row' }, inp, h('button', { class: 'btn', onclick: send }, 'Отправить')));
+    }
+    /* ---------- друзья, чёрный список, жалобы ---------- */
+    var REASONS = { abuse: 'Оскорбления', cheat: 'Читы', afk: 'Не играет', spam: 'Спам', other: 'Другое' };
+    function friendsView(msg, back) {
+      netLeave(); G = null; btns = null; el.style.overflow = 'auto';
+      var st = h('div', { style: 'color:var(--os-sub);min-height:20px;margin:6px 0' }, msg || 'Загружаю…');
+      el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Друзья'), st));
+      api('/api/social', null, function (d) {
+        if (d.err) { st.textContent = d.err; return; }
+        function act(op, name) { api('/api/friend', { op: op, name: name }, function (r) { if (r.err) friendsView(r.err); else friendsView(''); }); }
+        var nm = h('input', { class: 'in', maxlength: '14', placeholder: 'Имя игрока', style: 'flex:1' });
+        function row(f, btnsArr) {
+          return h('div', { class: 'card', style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px' },
+            h('b', { style: 'flex:1' }, (f.online ? '🟢 ' : '⚪ ') + f.name), f.room ? h('span', { style: 'color:var(--os-sub);font-size:13px' }, 'комната ' + f.room) : null,
+            btnsArr.map(function (b) { return h('button', { class: 'btn', style: 'height:34px;padding:0 10px', onclick: b[1] }, b[0]); }));
+        }
+        var secs = [h('h2', {}, 'Друзья'), msg ? h('div', { style: 'color:#e57373;margin:6px 0' }, msg) : null,
+          h('div', { class: 'row', style: 'margin-bottom:10px' }, nm, h('button', { class: 'btn primary', onclick: function () { act('add', nm.value); } }, 'Добавить'))];
+        if (d.incoming.length) { secs.push(h('b', {}, 'Хотят дружить')); d.incoming.forEach(function (f) { secs.push(row(f, [['Принять', function () { act('accept', f.name); }], ['Отклонить', function () { act('remove', f.name); }]])); }); }
+        secs.push(h('b', {}, 'Друзья (' + d.friends.length + ')'));
+        if (!d.friends.length) secs.push(h('p', { class: 'note-p' }, 'Пока никого. Добавьте игрока по имени. Если друг в комнате, увидите её код и сможете зайти.'));
+        d.friends.forEach(function (f) { secs.push(row(f, [['Пожаловаться', function () { reportView(f.name); }], ['Удалить', function () { act('remove', f.name); }], ['В блок', function () { if (confirm('Заблокировать ' + f.name + '?')) act('block', f.name); }]])); });
+        if (d.outgoing.length) { secs.push(h('b', {}, 'Ждут ответа')); d.outgoing.forEach(function (f) { secs.push(row(f, [['Отменить', function () { act('remove', f.name); }]])); }); }
+        if (d.blocks.length) { secs.push(h('b', {}, 'Чёрный список')); d.blocks.forEach(function (f) { secs.push(row(f, [['Разблокировать', function () { act('unblock', f.name); }]])); }); }
+        secs.push(h('button', { class: 'btn', style: 'margin-top:12px', onclick: function () { pickView(); } }, 'Назад'));
+        el.replaceChildren(h('div', { class: 'pg' }, secs));
+      });
+    }
+    function reportView(name) {
+      el.style.overflow = 'auto';
+      var sel = h('select', { class: 'in' }, Object.keys(REASONS).map(function (k) { return h('option', { value: k }, REASONS[k]); }));
+      var tx = h('input', { class: 'in', maxlength: '300', placeholder: 'Что произошло (необязательно)', style: 'width:100%;box-sizing:border-box' });
+      var st = h('div', { style: 'color:var(--os-sub);min-height:20px;margin:6px 0' }, '');
+      el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Жалоба на ' + name), h('div', { class: 'stack' }, sel, tx, st,
+        h('button', { class: 'btn primary', onclick: function () { api('/api/report', { name: name, reason: sel.value, text: tx.value }, function (r) { if (r.ok) friendsView('Жалоба отправлена, спасибо.'); else st.textContent = r.err || 'Ошибка'; }); } }, 'Отправить'),
+        h('button', { class: 'btn', onclick: function () { friendsView(''); } }, 'Назад'))));
+    }
     function onlineView(msg) {
       netLeave();
       el.style.overflow = 'auto'; G = null; btns = null;
@@ -2824,13 +2883,14 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       var R = NET.room, me = R.players.filter(function (p) { return p.id === R.you; })[0] || {};
       function col(tm) {
         return h('div', { class: 'card stack' }, h('b', { style: 'color:' + TEAMC[tm].m }, tm ? 'Красные' : 'Синие'),
-          R.players.filter(function (p) { return p.team === tm; }).map(function (p) { return h('div', {}, (p.host ? '★ ' : '') + p.name + ' — ' + HEROES[p.hero].n + (p.id === R.you ? ' (вы)' : '')); }),
+          R.players.filter(function (p) { return p.team === tm; }).map(function (p) { return h('div', {}, (p.host ? '★ ' : '') + p.name + ' — ' + HEROES[p.hero].n + (p.id === R.you ? ' (вы)' : ''), p.id === R.you ? null : h('button', { class: 'btn', style: 'height:26px;padding:0 8px;margin-left:8px;font-size:12px', onclick: function () { reportView(p.name); } }, '⚠')); }),
           h('button', { class: 'btn', onclick: function () { netSend({ t: 'team', team: tm }); } }, 'Сюда'));
       }
       el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Комната ' + R.code), h('p', { class: 'note-p' }, 'Скажите код друзьям. Пустые места займут боты.'),
         col(0), col(1), h('b', {}, 'Ваш герой (только купленные):'),
         h('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin:6px 0' }, SV.own.map(function (k) { return h('button', { class: 'btn' + (me.hero === k ? ' primary' : ''), style: 'height:36px;padding:0 12px', onclick: function () { netSend({ t: 'hero', hero: k }); } }, HEROES[k].n); })),
         me.host ? h('button', { class: 'btn primary', onclick: function () { netSend({ t: 'start' }); } }, 'Начать бой') : h('div', { style: 'color:var(--os-sub)' }, 'Ждём, пока хозяин начнёт…'),
+        chatBox(),
         h('button', { class: 'btn', style: 'margin-top:8px', onclick: function () { onlineView(); } }, 'Выйти из комнаты')));
     }
     /* фиксированный шаг: 60 тиков/с по реальному времени (респавн ровно 3 с на любом телефоне) */
