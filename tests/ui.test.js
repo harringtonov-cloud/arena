@@ -27,7 +27,7 @@ async function player(browser, name) {
 (async () => {
   for (let i = 0; i < 100; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch (e) {} await sleep(100); }
   const browser = await chromium.launch();
-  const a = await player(browser, 'Анна'), b = await player(browser, 'Борис');
+  const a = await player(browser, 'Анна'), b = await player(browser, 'Борис'); globalThis.PG = { a, b };
 
   // друзья: Анна добавляет Бориса, Борис принимает
   await a.getByRole('button', { name: /Друзья и жалобы/ }).click();
@@ -63,4 +63,4 @@ async function player(browser, name) {
   assert.deepEqual(errors, [], 'ошибки на странице: ' + errors.join('; '));
   await browser.close();
   console.log('экраны друзей, жалоб и чата работают в браузере');
-})().then(() => { srv.kill(); process.exit(0); }).catch(e => { console.error('ОШИБКА:', e.message); srv.kill(); process.exit(1); });
+})().then(() => { srv.kill(); process.exit(0); }).catch(async e => { for (const k of ['a','b']) { try { console.error('ЭКРАН', k, (await globalThis.PG[k].locator('#screen, body').first().innerText()).slice(0, 400).replace(/\n/g, ' / ')); } catch (x) {} } console.error('ОШИБКА:', e.message); srv.kill(); process.exit(1); });
