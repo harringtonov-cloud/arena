@@ -2736,7 +2736,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       loadSave();
       el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Арена'),
         AUTH ? h('div', { class: 'card', style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px' }, h('b', {}, '👤 ' + AUTH.name), h('button', { class: 'btn', style: 'height:34px;padding:0 12px', onclick: logout }, 'Выйти из аккаунта')) : null,
-        h('div', { class: 'card', style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px' }, h('b', {}, '💎 Кристаллы: ' + SV.cry), h('span', { style: 'color:var(--os-sub);font-size:13px' }, 'Героев: ' + SV.own.length + ' из ' + Object.keys(HEROES).length + ' · Побед: ' + SV.wins + '/' + SV.games)),
+        h('div', { class: 'card', style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px' }, h('b', {}, '💎 Кристаллы: ' + SV.cry), h('span', { style: 'color:var(--os-sub);font-size:13px' }, 'Героев: ' + Object.keys(HEROES).filter(function (k) { return SV.own.indexOf(k) > -1 || HEROES[k].price === 0; }).length + ' из ' + Object.keys(HEROES).length + ' · Побед: ' + SV.wins + '/' + SV.games)),
         h('p', { class: 'note-p', style: 'margin:0 0 12px' }, 'Бой 3 на 3 в горизонтальном режиме. Кристаллы дают за победу, убийства, башни и боссов. Откройте новых героев!'),
         pcCard(),
         AUTH && NET.ok ? h('button', { class: 'btn', style: 'width:100%;margin-bottom:12px', onclick: function () { friendsView(''); } }, '👥 Друзья и жалобы') : null,
