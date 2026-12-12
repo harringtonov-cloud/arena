@@ -86,11 +86,12 @@ module.exports = function (cfg) {
     }
     const acc = await get(key);
     if (!acc) return { err: 'Неверное имя или пароль' };
+    if (acc.banned) return { err: 'Аккаунт заблокирован' };
     const h = hashPw(pass, acc.salt);
     if (!crypto.timingSafeEqual(Buffer.from(h), Buffer.from(acc.hash))) return { err: 'Неверное имя или пароль' };
     return { token: sign(key), name: acc.disp, save: pub(acc) };
   }
-  async function me(tok) { const k = verify(tok); if (!k) return null; const a = await get(k); return a ? { key: k, acc: a } : null; }
+  async function me(tok) { const k = verify(tok); if (!k) return null; const a = await get(k); return a && !a.banned ? { key: k, acc: a } : null; }
 
   async function buy(tok, hero) {
     const m = await me(tok); if (!m) return { err: 'auth' };

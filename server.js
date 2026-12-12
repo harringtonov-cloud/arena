@@ -191,11 +191,16 @@ app.post('/api/admin/player', wrap(async (req, res) => {
   const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.floor(+v || 0)));
   if (b.op === 'cry') a.save.cry = Math.max(0, (a.save.cry | 0) + num(b.v, -100000, 100000));
   else if (b.op === 'rp') a.save.rp = num(b.v, 0, 5000);
+  else if (b.op === 'cryset') a.save.cry = num(b.v, 0, 10000000);
+  else if (b.op === 'hero') { if (!KEYS.includes(String(b.v))) return res.json({ err: 'Нет такого героя' }); a.save.own = Array.from(new Set((a.save.own || []).concat([String(b.v)]))); }
+  else if (b.op === 'reset') a.save = { cry: 0, own: ['tarn'], games: 0, wins: 0, rp: 0, hist: [] };
+  else if (b.op === 'ban') { a.banned = true; rooms.forEach(R => R.players.forEach(p => { if (p.key === k) try { p.ws.close(); } catch (e) {} })); }
+  else if (b.op === 'unban') a.banned = false;
   else if (b.op === 'mute') a.muteUntil = Date.now() + num(b.v, 1, 43200) * 60000;
   else if (b.op === 'unmute') a.muteUntil = 0;
   else if (b.op) return res.json({ err: 'Неизвестное действие' });
   if (b.op) { await ACC.put(k, a); rooms.forEach(R => R.players.forEach(p => { if (p.key === k) p.mute = a.muteUntil || 0; })); }
-  res.json({ p: { name: a.disp, cry: a.save.cry | 0, rp: a.save.rp | 0, games: a.save.games | 0, wins: a.save.wins | 0, own: (a.save.own || []).length, muted: !!(a.muteUntil > Date.now()) } });
+  res.json({ p: { name: a.disp, cry: a.save.cry | 0, rp: a.save.rp | 0, games: a.save.games | 0, wins: a.save.wins | 0, own: (a.save.own || []).length, muted: !!(a.muteUntil > Date.now()), banned: !!a.banned } });
 }));
 app.get('/admin', (req, res) => res.type('html').send(`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Жалобы Арены</title>
 <style>body{font:15px system-ui;background:#111820;color:#eee;margin:0;padding:12px}input,button{font:inherit;padding:10px;border-radius:10px;border:1px solid #456;background:#1c2733;color:#fff}button{cursor:pointer}.c{background:#1c2733;border-radius:12px;padding:12px;margin:10px 0}.d{opacity:.5}small{color:#9ab}</style>
@@ -215,8 +220,8 @@ function load(){try{sessionStorage.setItem('ak',K.value)}catch(e){}fetch('/api/a
    var b2=document.createElement('button');b2.textContent='Закрыть';b2.onclick=function(){act(r.id,'resolve')};e.appendChild(b2)}
   if(r.muted){var b3=document.createElement('button');b3.textContent='Снять мут';b3.onclick=function(){act(r.id,'unmute')};e.appendChild(b3)}
   O.appendChild(e)})})}
-function pcall(op,v){fetch('/api/admin/player',{method:'POST',headers:{'Content-Type':'application/json','x-admin-key':K.value},body:JSON.stringify({name:document.getElementById('pn').value,op:op,v:v})}).then(function(r){return r.json()}).then(function(d){var I=document.getElementById('pi');if(d.err){I.textContent=d.err;return}var p=d.p;I.innerHTML='<p><b>'+esc(p.name)+'</b> '+(p.muted?'🔇':'')+'<br>💎 '+p.cry+' · очки '+p.rp+' · боёв '+p.games+' · побед '+p.wins+' · героев '+(p.own+1)+'</p>';
- [['+500 💎',function(){pcall('cry',500)}],['−500 💎',function(){pcall('cry',-500)}],['Очки…',function(){var v=prompt('Новые очки (0-5000)');if(v!==null)pcall('rp',v)}],['Мут 24 ч',function(){pcall('mute',1440)}],['Снять мут',function(){pcall('unmute')}]].forEach(function(x){var b=document.createElement('button');b.textContent=x[0];b.onclick=x[1];I.appendChild(b);I.appendChild(document.createTextNode(' '))})})}
+function pcall(op,v){fetch('/api/admin/player',{method:'POST',headers:{'Content-Type':'application/json','x-admin-key':K.value},body:JSON.stringify({name:document.getElementById('pn').value,op:op,v:v})}).then(function(r){return r.json()}).then(function(d){var I=document.getElementById('pi');if(d.err){I.textContent=d.err;return}var p=d.p;I.innerHTML='<p><b>'+esc(p.name)+'</b> '+(p.muted?'🔇':'')+(p.banned?' ⛔ ЗАБАНЕН':'')+'<br>💎 '+p.cry+' · очки '+p.rp+' · боёв '+p.games+' · побед '+p.wins+' · героев '+(p.own+1)+'</p>';
+ [['Выдать 💎…',function(){var v=prompt('Сколько кристаллов выдать (можно минус)');if(v)pcall('cry',v)}],['Задать 💎…',function(){var v=prompt('Сколько кристаллов будет');if(v!==null)pcall('cryset',v)}],['Выдать героя…',function(){var v=prompt('Ключ героя: tarn vaira niki elmira drake liora kassi borok sayra mordan');if(v)pcall('hero',v)}],['БАН',function(){if(confirm('Забанить?'))pcall('ban')}],['Разбан',function(){pcall('unban')}],['Обнулить',function(){if(confirm('Обнулить весь прогресс?'))pcall('reset')}],['Очки…',function(){var v=prompt('Новые очки (0-5000)');if(v!==null)pcall('rp',v)}],['Мут 24 ч',function(){pcall('mute',1440)}],['Снять мут',function(){pcall('unmute')}]].forEach(function(x){var b=document.createElement('button');b.textContent=x[0];b.onclick=x[1];I.appendChild(b);I.appendChild(document.createTextNode(' '))})})}
 function stats(){fetch('/api/admin/stats',{headers:{'x-admin-key':K.value}}).then(function(r){return r.json()}).then(function(d){document.getElementById('st').innerHTML=d.err?'':'Аккаунтов: <b>'+d.accounts+'</b> · онлайн: <b>'+d.online+'</b> · комнат: <b>'+d.rooms+'</b> (в бою '+d.live+') · боёв всего: <b>'+d.games+'</b>'})}
 document.getElementById('pf').onclick=function(){pcall()};
 document.getElementById('go').onclick=function(){load();stats()};if(K.value){load();stats()}
