@@ -70,11 +70,11 @@ const until = async (f, ms = 5000) => { const t = Date.now(); while (!f()) { if 
   bt.send(JSON.stringify({ t: 'heal' })); bt.send(JSON.stringify({ t: 'ping', k: 'atk' })); await until(() => bt.msgs.some(m => m.t === 'ping' && m.k === 'atk'));
   bt.close();
   // панель жалоб
-  assert.equal((await (await fetch(BASE + '/api/admin/reports?key=wrong')).json()).err, 'Неверный ключ');
-  const rep = (await (await fetch(BASE + '/api/admin/reports?key=test-admin-key-123')).json()).reports;
+  assert.equal((await (await fetch(BASE + '/api/admin/reports', { headers: { 'x-admin-key': 'wrong-key-xx' } })).json()).err, 'Неверный ключ');
+  const rep = (await (await fetch(BASE + '/api/admin/reports', { headers: { 'x-admin-key': 'test-admin-key-123' } })).json()).reports;
   assert.ok(rep.length >= 1 && rep[0].status === 'open', 'жалобы видны в панели');
   assert.equal((await post('/api/admin/act', { key: 'test-admin-key-123', id: rep[0].id, op: 'mute', minutes: 60 })).ok, 1);
-  const rep2 = (await (await fetch(BASE + '/api/admin/reports?key=test-admin-key-123')).json()).reports;
+  const rep2 = (await (await fetch(BASE + '/api/admin/reports', { headers: { 'x-admin-key': 'test-admin-key-123' } })).json()).reports;
   assert.ok(rep2.some(x => x.id === rep[0].id && x.status === 'done' && x.muted), 'мут выдан, жалоба закрыта');
   assert.equal((await post('/api/admin/act', { key: 'bad', id: rep[0].id, op: 'resolve' })).err, 'Неверный ключ');
   assert.equal((await fetch(BASE + '/admin')).status, 200);

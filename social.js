@@ -35,11 +35,12 @@ module.exports = function (ACC, onlineOf) {
       if (s.out.includes(t)) return { err: 'Запрос уже отправлен' };
       if (s.fr.length >= MAX_FR) return { err: 'Список друзей заполнен' };
       if (s.inc.includes(t)) op = 'accept';
-      else { s.out.push(t); o.inc.push(m.key); if (o.inc.length > MAX_INC) o.inc.shift(); await save(); return view(m); }
+      else { s.out.push(t); o.inc.push(m.key); let drop = null; if (o.inc.length > MAX_INC) drop = o.inc.shift(); await save(); if (drop) { const d = await ACC.get(drop); if (d) { del(soc(d).out, t); await ACC.put(drop, d); } } return view(m); }
     }
     if (op === 'accept') {
       if (!s.inc.includes(t)) return { err: 'Такого запроса нет' };
       if (s.bl.includes(t) || o.bl.includes(m.key)) return { err: 'Невозможно принять запрос' };
+      if ((s.fr.length >= MAX_FR && !s.fr.includes(t)) || (o.fr.length >= MAX_FR && !o.fr.includes(m.key))) return { err: 'Список друзей заполнен' };
       del(s.inc, t); del(o.out, m.key); if (!s.fr.includes(t)) s.fr.push(t); if (!o.fr.includes(m.key)) o.fr.push(m.key);
       await save(); return view(m);
     }

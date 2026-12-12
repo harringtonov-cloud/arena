@@ -18,10 +18,12 @@ module.exports = function (cfg) {
   }
   function flushFile() {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      try { fs.mkdirSync(path.dirname(FILE), { recursive: true }); const o = {}; cache.forEach((v, k) => { o[k] = v; }); fs.writeFileSync(FILE, JSON.stringify(o)); } catch (e) {}
-    }, 300);
+    saveTimer = setTimeout(writeNow, 100);
   }
+  function writeNow() {
+    try { fs.mkdirSync(path.dirname(FILE), { recursive: true }); const o = {}; cache.forEach((v, k) => { o[k] = v; }); fs.writeFileSync(FILE, JSON.stringify(o)); } catch (e) { console.error('save failed', e.message); }
+  }
+  process.once('SIGTERM', () => { if (!useSb) writeNow(); process.exit(0); });
   const H = () => { const h = { apikey: SB_KEY, 'Content-Type': 'application/json' }; if (!SB_KEY.startsWith('sb_')) h.Authorization = 'Bearer ' + SB_KEY; return h; }; /* новые ключи sb_secret_… идут только в apikey */
   async function sbGet(key) {
     const r = await fetch(SB_URL + '/rest/v1/accounts?name=eq.' + encodeURIComponent(key) + '&select=data', { headers: H() });
@@ -107,7 +109,7 @@ module.exports = function (cfg) {
   async function reward(tok, gain, win, extra) {
     const m = await me(tok); if (!m) return { err: 'auth' };
     const s = m.acc.save, now = Date.now();
-    if (now - (m.acc.last || 0) < 60000) return { save: pub(m.acc), note: 'Слишком часто' };
+    if (now - (m.acc.last || 0) < 90000) return { save: pub(m.acc), note: 'Слишком часто' };
     gain = Math.max(0, Math.min(700, Math.floor(+gain || 0)));
     s.cry += gain; s.games++; if (win) s.wins++; addHist(s, gain, win, extra); m.acc.last = now; await put(m.key, m.acc); return { save: pub(m.acc), gain: gain };
   }

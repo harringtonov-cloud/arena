@@ -151,7 +151,7 @@ app.post('/api/report', wrap(async (req, res) => { if (limited(req, 20)) return 
 app.post('/api/buy', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.buy(bearer(req), String((req.body || {}).hero))); }));
 /* ---- панель жалоб: работает только если на сервере задан ADMIN_KEY ---- */
 const ADMIN_KEY = process.env.ADMIN_KEY || '';
-const adminOk = req => { const k = String((req.body && req.body.key) || req.query.key || ''); return ADMIN_KEY.length >= 8 && k.length === ADMIN_KEY.length && require('crypto').timingSafeEqual(Buffer.from(k), Buffer.from(ADMIN_KEY)); };
+const adminOk = req => { const k = String(req.get('x-admin-key') || (req.body && req.body.key) || ''); return ADMIN_KEY.length >= 8 && k.length === ADMIN_KEY.length && require('crypto').timingSafeEqual(Buffer.from(k), Buffer.from(ADMIN_KEY)); };
 app.get('/api/admin/reports', wrap(async (req, res) => {
   if (limited(req, 30)) return res.status(429).json({ err: 'Слишком часто' });
   if (!adminOk(req)) return res.status(403).json({ err: 'Неверный ключ' });
@@ -184,7 +184,7 @@ var K=document.getElementById('k'),O=document.getElementById('o');try{K.value=se
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 var RS={abuse:'Оскорбления',cheat:'Читы',afk:'Бездействие',spam:'Спам',other:'Другое'};
 function act(id,op,m){fetch('/api/admin/act',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:K.value,id:id,op:op,minutes:m})}).then(function(r){return r.json()}).then(function(d){if(d.err)alert(d.err);load()})}
-function load(){try{sessionStorage.setItem('ak',K.value)}catch(e){}fetch('/api/admin/reports?key='+encodeURIComponent(K.value)).then(function(r){return r.json()}).then(function(d){
+function load(){try{sessionStorage.setItem('ak',K.value)}catch(e){}fetch('/api/admin/reports',{headers:{'x-admin-key':K.value}}).then(function(r){return r.json()}).then(function(d){
  if(d.err){O.textContent=d.err;return}
  O.innerHTML=d.reports.length?'':'<p>Жалоб нет.</p>';
  d.reports.forEach(function(r){var e=document.createElement('div');e.className='c'+(r.status==='open'?'':' d');
@@ -199,7 +199,9 @@ app.post('/api/reward', wrap(async (req, res) => { if (limited(req, 30)) return 
 const server = http.createServer(app), wss = new WebSocketServer({ server, path: '/ws' });
 wss.on('connection', ws => {
   ws.alive = true; ws.on('pong', () => { ws.alive = true; });
+  let rc = 0, rt = Date.now();
   ws.on('message', raw => {
+    if (Date.now() - rt > 1000) { rt = Date.now(); rc = 0; } if (++rc > 150) return; if (raw.length > 2000) return;
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || typeof m.t !== 'string') return;
     if ((m.t === 'create' || m.t === 'join' || m.t === 'quick') && !ws.R) {
