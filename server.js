@@ -155,7 +155,7 @@ wss.on('connection', ws => {
   ws.on('message', raw => {
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || typeof m.t !== 'string') return;
-    if ((m.t === 'create' || m.t === 'join') && !ws.R) {
+    if ((m.t === 'create' || m.t === 'join' || m.t === 'quick') && !ws.R) {
       ACC.me(m.token).then(a => { if (!a) return send(ws, { t: 'err', m: 'Войдите в аккаунт', auth: 1 }); if (ws.R) return; m._acc = a; handle(ws, m); }).catch(() => send(ws, { t: 'err', m: 'Ошибка сервера' }));
       return;
     }
