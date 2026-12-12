@@ -54,13 +54,13 @@ const mkSim = new Function('rand', 'store', SRC + `
       if (o.k === 'h') Object.assign(d, { key: o.key, n: o.n, pn: o.pn, lvl: o.lvl, xp: Math.round(o.xp), buff: o.buff, dead: o.dead, rs: o.rs, kills: o.kills, deaths: o.deaths, gold: Math.floor(o.gold), cds: o.cds, hcd: o.hcd || 0, it: o.items, bossK: o.bossK || 0 });
       else if (o.k === 'm') { if (o.lord) d.lord = 1; }
       else if (o.k === 'tw') { d.cdt = o.cdt; d.cd = o.cd; }
-      else if (o.k === 'n') d.c = { x: o.c.x, y: o.c.y, b: o.c.b, boss: o.c.boss };
+      else if (o.k === 'n') d.c = { x: o.c.x, y: o.c.y, b: o.c.b, boss: o.c.boss, buf: o.c.buf };
       return d;
     });
     var ev = EV; EV = [];
     return { t: 's', T: G.t, tk: G.tk, twk: G.twk, open: G.open, o: G.over, u: u, ev: ev };
   }
-  return { initRoom: initRoom, step: step, snap: snap, healU: healU, G: function () { return G; }, castSkill: castSkill, buy: buy, ITEMS: ITEMS, HEROES: HEROES };
+  return { initRoom: initRoom, step: step, snap: snap, healU: healU, G: function () { return G; }, castSkill: castSkill, recall: recall, buy: buy, ITEMS: ITEMS, HEROES: HEROES };
 `);
 const noStore = { get: (k, d) => d, set() {} }, rnd = n => Math.floor(Math.random() * n);
 const HERO_DEF = mkSim(rnd, noStore).HEROES, KEYS = Object.keys(HERO_DEF);
@@ -246,6 +246,7 @@ function handle(ws, m) {
       if (m.t === 'in') { const c = v => Math.max(-1.5, Math.min(1.5, +v || 0)); u.inp = { x: c(m.x), y: c(m.y), a: m.a ? 1 : 0 }; }
       else if (!u.dead && m.t === 'skill' && m.i >= 0 && m.i < 3) { var ax = +m.ax, ay = +m.ay, am = Math.hypot(ax, ay); S.castSkill(u, m.i | 0, am > 0.1 && isFinite(am) ? { x: ax / am, y: ay / am } : undefined); }
       else if (m.t === 'heal') S.healU(u);
+      else if (!u.dead && m.t === 'recall') S.recall(u);
       else if (m.t === 'buy') { const it = S.ITEMS.find(x => x.id === m.id); if (it) S.buy(u, it); }
     }
   }
