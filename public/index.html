@@ -1874,6 +1874,14 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       sayra: HR('Сайра', 'Стрелок', 'Снайпер. Болт, быстрый рывок и ульта «Выстрел снайпера» на огромную дальность.', [320, 30, 125, 26, 1.75], { sk: '#e8c4a0', b: '#4a4a5a', a: '#e0a040', hat: 'cap', hair: '#6a3a1a', wp: 'cbow' }, [S('Болт', 125, 190, 300), Dh('Рывок', 0, 75, 0, 440), S('Выстрел снайпера', 480, 330, 1800)], 'bolt', 2000),
       mordan: HR('Мордан', 'Танк', 'Тяжёлый страж. Бросок с оглушением, стена замедляет, ульта «Бастион» даёт скорость и силу.', [860, 25, 44, 38, 1.4], { sk: '#b98560', b: '#3a3a44', a: '#d7c9a3', hat: 'horn', wp: 'hammer', w: 1.3 }, [St(Dh('Бросок', 80, 80, 44, 340), 50), B('Стена', 110, 95, 520, 1), Bf('Бастион', 1500)], 0, 2200)
     };
+    var PASS = {
+      tarn: ['armor', 'Стойкость', 'получает на 15% меньше урона'], vaira: ['combo3', 'Боевой пыл', 'каждая третья атака бьёт на 60% сильнее'],
+      niki: ['execute', 'Охотник', 'на 25% больше урона по героям с малым здоровьем'], elmira: ['cdr', 'Поток магии', 'умения восстанавливаются на 10% быстрее'],
+      drake: ['crit', 'Меткость', '18% шанс критического удара (двойной урон)'], liora: ['aura', 'Аура света', 'союзники рядом медленно лечатся'],
+      kassi: ['shock', 'Разряд', 'каждая четвёртая атака оглушает цель'], borok: ['vamp', 'Жажда крови', 'вампиризм 10%'],
+      sayra: ['crit', 'Прицел', '18% шанс критического удара (двойной урон)'], mordan: ['thorns', 'Шипы', 'возвращает врагам 12% полученного урона']
+    };
+    Object.keys(HX).forEach(function (k) { if (PASS[k]) { HX[k].ps = PASS[k][0]; HX[k].pn = PASS[k][1]; HX[k].info += ' Пассивка «' + PASS[k][1] + '»: ' + PASS[k][2] + '.'; } });
     Object.keys(HX).forEach(function (k) { HEROES[k] = HX[k]; if (HEROES[k].pj === 0) HEROES[k].pj = 'orb'; });
     var ROLES = { 'Танк': '#6b8cb8', 'Боец': '#c9743a', 'Ассасин': '#8a5ac8', 'Маг': '#4c7be0', 'Стрелок': '#3f9d6a', 'Поддержка': '#d0a83a' };
     var SV = { cry: 0, own: ['tarn'], games: 0, wins: 0 };
@@ -1920,7 +1928,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function mkHero(team, key, lane) {
       var C = HEROES[key];
       var sp0 = spawnAt(team, lane);
-      return { k: 'h', team: team, key: key, n: C.n, sk: C.sk, lane: lane, spell: 'heal', hcd: 0, wp: team ? LP[lane].length - 2 : 1, x: sp0.x, y: sp0.y, hp: C.hp, mhp: C.hp, r: 12, dmg: C.dmg, rng: C.rng, cd: C.cd, cdt: 0, sp: C.sp, lvl: 1, xp: 0, gold: 300, amp: 0, vamp: 0, cdr: 0, cds: [0, 0, 0], buff: 0, slow: 0, dead: false, rs: 0, kills: 0, deaths: 0, items: [], fv: { x: 0, y: team ? 1 : -1 } };
+      return { k: 'h', team: team, key: key, n: C.n, sk: C.sk, lane: lane, spell: 'heal', hcd: 0, wp: team ? LP[lane].length - 2 : 1, x: sp0.x, y: sp0.y, hp: C.hp, mhp: C.hp, r: 12, dmg: C.dmg, rng: C.rng, cd: C.cd, cdt: 0, sp: C.sp, lvl: 1, xp: 0, gold: 300, pas: C.ps || '', amp: 0, vamp: C.ps === 'vamp' ? 0.1 : 0, cdr: C.ps === 'cdr' ? 0.1 : 0, cds: [0, 0, 0], buff: 0, slow: 0, dead: false, rs: 0, kills: 0, deaths: 0, items: [], fv: { x: 0, y: team ? 1 : -1 } };
     }
     function spawnCamp(c) {
       G.u.push({ k: 'n', team: 2, x: c.x, y: c.y, hx: c.x, hy: c.y, c: c, hp: c.b ? 1500 : c.buf ? 900 : 420, mhp: c.b ? 1500 : c.buf ? 900 : 420, r: c.b ? 16 : c.buf ? 12 : 10, dmg: c.b ? 32 : c.buf ? 24 : 14, rng: c.b ? 40 : 30, cd: 60, cdt: 0, sp: 1 });
@@ -1960,7 +1968,9 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       CAMPS.forEach(spawnCamp);
     }
     function spawnWave() {
+      G.wv = (G.wv || 0) + 1; var sg = G.wv % 3 === 0;
       LANES.forEach(function (lx) {
+        if (sg) [0, 1].forEach(function (team) { var P0 = LP[lx], q0 = team ? P0[P0.length - 1] : P0[0]; G.u.push({ k: 'm', siege: 1, team: team, lane: lx, wp: team ? P0.length - 2 : 1, x: q0.x + rand(9) - 4, y: q0.y + rand(9) - 4, ox: rand(9) - 4, oy: rand(9) - 4, hp: 380, mhp: 380, r: 7, dmg: 26, rng: 48, cd: 70, cdt: 0, sp: 0.55 }); });
         for (var i = 0; i < 3; i++) [0, 1].forEach(function (team) {
           var P = LP[lx], s0 = team ? P[P.length - 1] : P[0], s1 = team ? P[P.length - 2] : P[1], fd = norm(s1.x - s0.x, s1.y - s0.y);
           G.u.push({ k: 'm', team: team, lane: lx, wp: team ? P.length - 2 : 1, x: s0.x + rand(9) - 4 - fd.x * i * 12, y: s0.y + rand(9) - 4 - fd.y * i * 12, ox: rand(13) - 6, oy: rand(13) - 6, hp: 110, mhp: 110, r: 5, dmg: 9, rng: 22, cd: 50, cdt: 0, sp: 0.7 });
@@ -2044,7 +2054,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         feed((a.n || (a.k === 'tw' ? 'Башня' : a.k === 'n' ? 'Монстр' : 'Миньон')) + ' победил: ' + b.n);
       } else {
         b.gone = true;
-        if (b.k === 'm') reward(a.team, b, 12, 20);
+        if (b.k === 'm') reward(a.team, b, b.siege ? 45 : 12, b.siege ? 70 : 20);
         else if (b.k === 'n' && b.c.boss) bossKill(b, a);
         else if (b.k === 'n') { if (b.c.buf && a.k === 'h') giveBuf(a, b.c.buf); reward(a.team, b, b.c.b ? 120 : 35, b.c.b ? 250 : b.c.buf ? 110 : 60); G.resp.push({ t: G.t + (b.c.b ? 3600 : 2400), c: b.c }); }
         else if (b.k === 'tw') { if (a.team < 2) G.twk[a.team]++; G.hero.forEach(function (h) { if (h.team === a.team) h.gold += 120; }); feed((a.team === 0 ? 'Ваша команда' : 'Враги') + ' разрушили башню'); }
@@ -2054,6 +2064,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function hitAmt(a, b, amt) {
       if (b.gone || b.dead) return;
       if (shielded(b)) return;
+      if (b.pas === 'armor') amt *= 0.85;
+      if (b.pas === 'thorns' && a.k !== 'tw' && a.k !== 'base' && a.hp > 1 && D(a, b) < 90) a.hp = Math.max(1, a.hp - amt * 0.12);
       var dealt = Math.min(amt, b.hp); b.hp -= amt; b.hit = 4; if (b.k !== 'm' || Math.random() < .5) fx({ k: 'spark', x: b.x, y: b.y, life: 6 });
       if (b.k === 'n' && a.k === 'h' && dealt > 0) a.hp = Math.min(a.mhp, a.hp + dealt);
       if (a.vamp) a.hp = Math.min(a.mhp, a.hp + amt * a.vamp);
@@ -2064,7 +2076,15 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       faceTo(u, t); u.atkt = 10; if (u.k === 'h') u.rev = 90;
       if (u.k === 'h' && u.rng < 70) fx({ k: 'slash', x: u.x, y: u.y, d: u.face, life: 8, c: tc(u) });
       else fx({ k: 'proj', x: u.x, y: u.y, x2: t.x, y2: t.y, life: 8, c: tc(u), kind: (HEROES[u.key] && HEROES[u.key].pj) || 'orb' });
-      hitAmt(u, t, dmgOf(u)); u.cdt = u.cd;
+      var dm = dmgOf(u);
+      if (u.k === 'h' && u.pas) {
+        u.pc = (u.pc || 0) + 1;
+        if (u.pas === 'combo3' && u.pc % 3 === 0) { dm *= 1.6; fx({ k: 'ring', x: t.x, y: t.y, r: 16, life: 8, c: '#ffb04a' }); }
+        else if (u.pas === 'execute' && t.k === 'h' && t.hp < t.mhp * 0.4) dm *= 1.25;
+        else if (u.pas === 'crit' && rand(100) < 18) { dm *= 2; G.tx.push({ x: t.x, y: t.y - 30, t: 'КРИТ!', life: 30, c: '#ffd34d' }); }
+        else if (u.pas === 'shock' && u.pc % 4 === 0 && t.k !== 'tw' && t.k !== 'base') { t.stn = 20; fx({ k: 'ring', x: t.x, y: t.y, r: 16, life: 8, c: '#6ab8ff' }); }
+      }
+      hitAmt(u, t, dm); u.cdt = u.cd;
     }
     function castSkill(u, i, aim) {
       var s = u.sk[i];
@@ -2111,7 +2131,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     }
     function minion(u) {
       var t = nearest(u, 70);
-      if (t) { if (D(u, t) > u.rng + t.r) goTo(u, t.x, t.y, u.sp); else if (u.cdt <= 0) { faceTo(u, t); u.atkt = 10; hitAmt(u, t, u.dmg); u.cdt = u.cd; } }
+      if (t) { if (D(u, t) > u.rng + t.r) goTo(u, t.x, t.y, u.sp); else if (u.cdt <= 0) { faceTo(u, t); u.atkt = 10; hitAmt(u, t, u.siege && (t.k === 'tw' || t.k === 'base') ? u.dmg * 2.2 : u.dmg); u.cdt = u.cd; } }
       else goLane(u, u.sp);
     }
     function tower(u) {
@@ -2178,6 +2198,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         for (var i = 0; i < 3; i++) if (u.cds[i] > 0) u.cds[i]--;
         if (u.buff > 0) u.buff--; if (u.slow > 0) u.slow--;
         if (u.rev > 0) u.rev--; if (u.hcd > 0) u.hcd--;
+        if (u.pas === 'aura' && !u.dead && G.t % 60 === 0) G.hero.forEach(function (h) { if (h.team === u.team && !h.dead && D(h, u) < 160) h.hp = Math.min(h.mhp, h.hp + h.mhp * 0.006 * 2); });
         if (u.bufT > 0 && --u.bufT === 0) dropBuf(u);
         if (u.rc > 0) {
           if (u.dead || Math.hypot(u.x - u.rx, u.y - u.ry) > 1.5 || u.hp < u.rhp - 0.01 || u.stn > 0) u.rc = 0;
@@ -2547,7 +2568,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         c.save(); c.scale(u.face, 1); drawHero(c, u.key, u.team, u.ph, mv, at); c.restore();
         c.globalAlpha = 1; c.restore();
       } else if (u.k === 'm') {
-        if (u.lord) { TOP = 108; ell(c, 0, 0, 26, 8, 'rgba(0,0,0,.28)'); c.save(); c.scale(u.face, 1); drawLord(c, u.team, u.ph, mv, at); c.restore(); } else { TOP = 28; ell(c, 0, 0, 7, 2.6, 'rgba(0,0,0,.25)'); c.save(); c.scale(u.face, 1); drawMinion(c, u.team, u.ph, mv, at); c.restore(); }
+        if (u.lord) { TOP = 108; ell(c, 0, 0, 26, 8, 'rgba(0,0,0,.28)'); c.save(); c.scale(u.face, 1); drawLord(c, u.team, u.ph, mv, at); c.restore(); } else if (u.siege) { TOP = 40; ell(c, 0, 0, 11, 3.6, 'rgba(0,0,0,.28)'); c.save(); c.scale(u.face * 1.5, 1.5); drawMinion(c, u.team, u.ph, mv, at); c.restore(); c.strokeStyle = '#ffb04a'; c.lineWidth = 2; c.beginPath(); c.ellipse(0, 0, 12, 4, 0, 0, 7); c.stroke(); } else { TOP = 28; ell(c, 0, 0, 7, 2.6, 'rgba(0,0,0,.25)'); c.save(); c.scale(u.face, 1); drawMinion(c, u.team, u.ph, mv, at); c.restore(); }
       } else if (u.k === 'tw') { TOP = 72; drawTower(c, u.team, G.t, u.cdt > u.cd - 6 ? 1 : 0); }
       else if (u.k === 'base') { TOP = 100; drawBase(c, u.team, G.t, !G.open[u.team]); }
       else if (u.c.boss) { TOP = u.c.boss === 'lord' ? 108 : 58; ell(c, 0, 0, u.c.boss === 'lord' ? 26 : 30, 8, 'rgba(0,0,0,.28)'); c.save(); c.scale(u.face, 1); if (u.c.boss === 'lord') drawLord(c, 2, u.ph, mv, at); else drawTurtle(c, u.ph, mv, at); c.restore(); }
@@ -2936,7 +2957,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         var pa = o.pa, ph = o.pht;
         Object.assign(o, d); o.items = d.it || o.items || [];
         o.x = fl ? WW - x : x; o.y = fl ? WH - y : y;
-        if (d.a && !pa) o.atkt = 10; o.pa = d.a; if (d.ht && !ph) o.hit = 4; o.pht = d.ht; o.slow = d.slow ? 1 : 0; o.hid = d.hid ? 1 : 0; o.gone = false;
+        if (d.a && !pa) o.atkt = 10; o.pa = d.a; if (d.ht && !ph) o.hit = 4; o.pht = d.ht; o.slow = d.slow ? 1 : 0; o.hid = d.hid ? 1 : 0; o.siege = d.sg ? 1 : 0; o.pas = d.ps || ''; o.gone = false;
         list.push(o); if (d.k === 'h') heroes.push(o);
       });
       G.u = list; G.hero = heroes; G.t = S.T; G.tk = S.tk; G.twk = S.twk; G.open = S.open; G.over = S.o;
