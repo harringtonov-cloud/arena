@@ -1857,37 +1857,23 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function Bf(nm, cd) { return { nm: nm, t: 'buff', cd: cd }; }
     function Hl(nm, d, r, cd) { return { nm: nm, t: 'heal', d: d, r: r, cd: cd }; }
     function HR(n, role, info, st, v, sk, pj, price) { return { n: n, role: role, info: info, hp: st[0], dmg: st[1], rng: st[2], cd: st[3], sp: st[4], v: v, sk: sk, pj: pj || 'orb', price: price }; }
-    var HEROES = {
-      bront: { n: 'Бронт', role: 'Воин', info: 'Прочный боец ближнего боя. Рывок, удар по земле с замедлением и ярость.', hp: 560, dmg: 32, rng: 44, cd: 30, sp: 1.7,
-        sk: [{ nm: 'Рывок', t: 'dash', d: 90, len: 80, r: 46, cd: 300 }, { nm: 'Удар', t: 'burst', d: 120, r: 78, cd: 480, slow: 1 }, { nm: 'Ярость', t: 'buff', cd: 1500 }] },
-      lira: { n: 'Лира', role: 'Стрелок', info: 'Бьёт издалека. Меткий выстрел, рывок и мощный залп.', hp: 330, dmg: 27, rng: 115, cd: 24, sp: 1.8,
-        sk: [{ nm: 'Выстрел', t: 'shot', d: 110, range: 175, cd: 300 }, { nm: 'Рывок', t: 'dash', d: 0, len: 75, r: 0, cd: 480 }, { nm: 'Залп', t: 'shot', d: 280, range: 250, cd: 1500 }] },
-      erwin: { n: 'Эрвин', role: 'Маг', info: 'Сильные умения по площади. Взрыв, ледяной шар и шторм.', hp: 350, dmg: 23, rng: 96, cd: 34, sp: 1.7,
-        sk: [{ nm: 'Взрыв', t: 'burst', d: 110, r: 82, cd: 300 }, { nm: 'Шар', t: 'shot', d: 130, range: 155, cd: 480, slow: 1 }, { nm: 'Шторм', t: 'burst', d: 270, r: 130, cd: 1500 }] }
-    };
-    HEROES.bront.role = 'Боец'; HEROES.bront.price = 0; HEROES.bront.pj = 'orb'; HEROES.lira.pj = 'arrow'; HEROES.lira.price = 700; HEROES.erwin.price = 700; HEROES.lira.role = 'Стрелок'; HEROES.erwin.role = 'Маг';
+    var HEROES = {};
+    function St(sk, n) { sk.st = n; return sk; }
     var HX = {
-      grumm: HR('Грумм', 'Танк', 'Несокрушимый страж. Таран, грохот с замедлением и стойкость.', [800, 26, 44, 36, 1.5], { sk: '#d9a47a', b: '#6b7a8c', a: '#8f9db0', hat: 'helm', wp: 'shield', w: 1.3 }, [Dh('Таран', 60, 70, 40, 320), B('Грохот', 90, 80, 500, 1), Bf('Стойкость', 1500)], 0, 600),
-      tavr: HR('Тавр', 'Танк', 'Рогатый молотобоец. Бросок, землетрясение и ярость.', [780, 27, 44, 36, 1.5], { sk: '#b98560', b: '#7a4a3a', a: '#d7c9a3', hat: 'horn', wp: 'hammer', w: 1.3 }, [Dh('Бросок', 70, 80, 44, 320), B('Толчок', 100, 95, 520, 1), Bf('Ярость', 1500)], 0, 900),
-      borg: HR('Борг', 'Танк', 'Тяжёлый воин с топором. Выпад, вихрь и броня.', [820, 25, 44, 38, 1.4], { sk: '#e3b690', b: '#3c6a5a', a: '#a7d6c0', hat: 'helm', wp: 'axe', w: 1.25 }, [Dh('Выпад', 60, 75, 40, 320), B('Вихрь', 110, 85, 500, 0), Bf('Броня', 1500)], 0, 1200),
-      darg: HR('Дарг', 'Боец', 'Яростный рубака. Рубка по площади, прыжок и кровь.', [590, 34, 44, 30, 1.7], { sk: '#e0b08a', b: '#8a3a2a', a: '#c9a04a', hat: 'band', hair: '#2b1a12', wp: 'axe' }, [B('Рубка', 130, 70, 300, 0), Dh('Прыжок', 100, 90, 46, 480), Bf('Кровь', 1500)], 0, 900),
-      olha: HR('Ольха', 'Боец', 'Лесная воительница. Росчерк, рывок и дух леса.', [570, 32, 44, 28, 1.8], { sk: '#f2c8a2', b: '#3f6f3a', a: '#c8e08a', hat: 'band', hair: '#c2542d', wp: 'sword', cape: 1 }, [B('Росчерк', 115, 66, 300, 0), Dh('Рывок', 90, 85, 44, 450), Bf('Дух леса', 1500)], 0, 1200),
-      seira: HR('Сэйра', 'Ассасин', 'Быстрая тень. Скачок, веер ножей и невидимость... почти.', [380, 38, 40, 24, 2.0], { sk: '#f2c8a2', b: '#2d2a40', a: '#4b3f7a', hat: 'hood', wp: 'dagger' }, [Dh('Скачок', 120, 100, 40, 280), B('Веер', 100, 70, 420, 0), Bf('Тень', 1300)], 0, 1200),
-      virs: HR('Вирс', 'Ассасин', 'Охотник из тьмы. Бросок кинжала, рывок и ярость.', [390, 37, 40, 24, 2.0], { sk: '#d9a47a', b: '#3a2a2a', a: '#7a2b2b', hat: 'hood', wp: 'dagger', cape: 1 }, [S('Бросок', 120, 130, 260, 0), Dh('Рывок', 90, 90, 40, 360), Bf('Ярость', 1300)], 0, 1500),
-      mirra: HR('Мирра', 'Ассасин', 'Танцующий клинок. Прыжок, вихрь и кураж.', [370, 39, 40, 24, 2.0], { sk: '#f2c8a2', b: '#7a2e5a', a: '#e08acb', hat: 'band', hair: '#1e1e2a', wp: 'dagger' }, [Dh('Прыжок', 140, 110, 40, 300), B('Вихрь', 105, 66, 400, 0), Bf('Кураж', 1300)], 0, 1500),
-      krinn: HR('Кринн', 'Ассасин', 'Ловкий разведчик. Выпад, кинжал и тень.', [400, 36, 40, 24, 2.0], { sk: '#e3b690', b: '#2f5b6b', a: '#6fc3d6', hat: 'cap', wp: 'dagger' }, [Dh('Выпад', 110, 95, 40, 280), S('Кинжал', 125, 120, 300, 0), Bf('Тень', 1300)], 0, 1800),
-      niar: HR('Ниар', 'Маг', 'Мастер стихий. Вспышка, ледяная стрела и метеор.', [340, 24, 100, 34, 1.7], { sk: '#f2c8a2', b: '#2b4f9a', a: '#4c7be0', hat: 'wiz', wp: 'staff' }, [B('Вспышка', 115, 80, 300, 0), S('Ледышка', 135, 160, 480, 1), B('Метеор', 285, 135, 1500, 0)], 'orb', 1200),
-      fael: HR('Фаэль', 'Маг', 'Колдун тьмы. Тёмный шар, взрыв и затмение.', [330, 24, 105, 34, 1.7], { sk: '#d6b8e0', b: '#7a2e8a', a: '#c06be0', hat: 'wiz', wp: 'orb' }, [S('Тёмный шар', 125, 170, 300, 0), B('Взрыв тьмы', 105, 84, 450, 0), B('Затмение', 275, 125, 1500, 1)], 'orb', 1800),
-      roys: HR('Ройс', 'Стрелок', 'Арбалетчик. Болт, кувырок и град болтов.', [340, 28, 118, 25, 1.8], { sk: '#d9a47a', b: '#8a6a2a', a: '#e0c068', hat: 'cap', wp: 'cbow' }, [S('Болт', 115, 180, 300, 0), Dh('Кувырок', 0, 80, 0, 480), S('Град', 290, 250, 1500, 0)], 'arrow', 900),
-      kaira: HR('Кайра', 'Стрелок', 'Лучница-следопыт. Стрела, прыжок и ливень стрел.', [330, 27, 120, 24, 1.8], { sk: '#f2c8a2', b: '#2f7a5a', a: '#8fe0b8', hat: 'band', hair: '#e8e0c0', wp: 'bow' }, [S('Стрела', 105, 190, 280, 0), Dh('Прыжок', 0, 85, 0, 450), S('Ливень', 270, 260, 1500, 0)], 'arrow', 1500),
-      yunei: HR('Юнэй', 'Стрелок', 'Меткий стрелок с пистолем. Выстрел, отскок и залп.', [350, 29, 112, 26, 1.8], { sk: '#e3b690', b: '#c0532f', a: '#ffd34d', hat: 'cap', wp: 'gun' }, [S('Выстрел', 120, 175, 300, 0), Dh('Отскок', 0, 80, 0, 450), S('Залп', 285, 245, 1500, 0)], 'orb', 2000),
-      talis: HR('Талис', 'Поддержка', 'Светлый жрец. Лечит союзников, замедляет врагов.', [460, 20, 90, 34, 1.7], { sk: '#f2c8a2', b: '#e6e0c8', a: '#e8c85a', hat: 'crown', wp: 'staff' }, [Hl('Исцеление', 140, 120, 480), S('Свет', 100, 150, 400, 1), Hl('Благодать', 300, 160, 1500)], 'orb', 1200),
-      ivei: HR('Ивэй', 'Поддержка', 'Хранитель леса. Росток лечит, лоза замедляет.', [450, 20, 90, 34, 1.7], { sk: '#d9c08a', b: '#2f6a5a', a: '#6fc9a8', hat: 'hood', wp: 'wand' }, [Hl('Росток', 120, 110, 450), S('Лоза', 95, 150, 400, 1), Hl('Расцвет', 280, 150, 1500)], 'orb', 1500),
-      meva: HR('Мэва', 'Поддержка', 'Хозяйка волн. Волна, капля-лечение и прилив.', [440, 21, 92, 34, 1.7], { sk: '#f2c8a2', b: '#3a5aa0', a: '#9ad0ff', hat: 'band', hair: '#3a6ad0', wp: 'wand' }, [B('Волна', 90, 80, 420, 1), Hl('Капля', 130, 120, 480), Hl('Прилив', 260, 150, 1500)], 'orb', 1800)
+      tarn: HR('Тарн', 'Танк', 'Живая стена. Таран оглушает, удар щитом замедляет, ульта «Землетрясение» оглушает всех вокруг.', [820, 26, 44, 36, 1.5], { sk: '#d9a47a', b: '#5f7a96', a: '#9db4cc', hat: 'helm', wp: 'shield', w: 1.3 }, [St(Dh('Таран', 70, 75, 42, 320), 40), B('Удар щитом', 100, 80, 480, 1), St(B('Землетрясение', 170, 125, 1500), 70)], 0, 0),
+      vaira: HR('Вайра', 'Боец', 'Быстрая рубака. Рывок, вихрь клинков и ульта «Буря клинков».', [600, 34, 44, 30, 1.75], { sk: '#e8b890', b: '#8a2f3a', a: '#e0c060', hat: 'band', hair: '#2a1410', wp: 'sword', cape: 1 }, [Dh('Рывок клинка', 80, 85, 44, 300), B('Вихрь', 120, 80, 460, 0), B('Буря клинков', 320, 100, 1500)], 0, 600),
+      niki: HR('Ники', 'Ассасин', 'Тень в ночи. Прыжок с кинжалом, отскок и ульта «Казнь» по одной цели.', [450, 36, 44, 26, 2.0], { sk: '#e0b08a', b: '#2f2a4a', a: '#7a5ac8', hat: 'hood', wp: 'dagger' }, [Dh('Прыжок', 130, 100, 40, 280), Dh('Тень', 0, 80, 0, 420), S('Казнь', 430, 150, 1500)], 0, 900),
+      elmira: HR('Эльмира', 'Маг', 'Повелительница огня. Огненный шар, ледяное кольцо и ульта «Метеор».', [350, 23, 96, 34, 1.7], { sk: '#f2d0b0', b: '#7a2a3a', a: '#ff9a4a', hat: 'wiz', wp: 'staff' }, [S('Огненный шар', 140, 170, 300), B('Ледяное кольцо', 110, 90, 480, 1), B('Метеор', 340, 140, 1500)], 'orb', 1200),
+      drake: HR('Дрейк', 'Стрелок', 'Меткий лучник. Точный выстрел, отскок и ульта «Град стрел».', [340, 28, 118, 24, 1.8], { sk: '#e3b690', b: '#3c6a4a', a: '#b0d890', hat: 'cap', wp: 'bow' }, [S('Меткий выстрел', 120, 185, 300), Dh('Отскок', 0, 80, 0, 460), S('Град стрел', 310, 270, 1500)], 'arrow', 1200),
+      liora: HR('Лиора', 'Поддержка', 'Жрица света. Лечит союзников, оглушает светом, ульта «Благословение» лечит всю команду.', [420, 20, 90, 36, 1.7], { sk: '#f2d0b0', b: '#e8e4d0', a: '#f0c850', hat: 'crown', wp: 'wand' }, [Hl('Исцеление', 160, 120, 420), St(B('Вспышка света', 100, 85, 520), 50), Hl('Благословение', 420, 220, 1500)], 'orb', 1500),
+      kassi: HR('Кассий', 'Маг', 'Мастер молний. Молния оглушает, ловушка замедляет, ульта «Гром» бьёт по площади.', [360, 22, 98, 34, 1.7], { sk: '#d9a47a', b: '#2a4a8a', a: '#6ab8ff', hat: 'hood', wp: 'orb' }, [St(S('Молния', 130, 165, 420), 45), B('Ловушка', 90, 95, 460, 1), St(B('Гром', 290, 125, 1500), 70)], 'bolt', 1500),
+      borok: HR('Борок', 'Боец', 'Свирепый воин с топором. Рывок, рубка и ульта «Кровавая ярость».', [640, 33, 44, 32, 1.65], { sk: '#c89870', b: '#5a3a2a', a: '#c9a04a', hat: 'horn', wp: 'axe', w: 1.15 }, [Dh('Прыжок', 100, 85, 46, 320), B('Рубка', 130, 85, 460, 0), Bf('Кровавая ярость', 1500)], 0, 1800),
+      sayra: HR('Сайра', 'Стрелок', 'Снайпер. Болт, быстрый рывок и ульта «Выстрел снайпера» на огромную дальность.', [320, 30, 125, 26, 1.75], { sk: '#e8c4a0', b: '#4a4a5a', a: '#e0a040', hat: 'cap', hair: '#6a3a1a', wp: 'cbow' }, [S('Болт', 125, 190, 300), Dh('Рывок', 0, 75, 0, 440), S('Выстрел снайпера', 480, 330, 1800)], 'bolt', 2000),
+      mordan: HR('Мордан', 'Танк', 'Тяжёлый страж. Бросок с оглушением, стена замедляет, ульта «Бастион» даёт скорость и силу.', [860, 25, 44, 38, 1.4], { sk: '#b98560', b: '#3a3a44', a: '#d7c9a3', hat: 'horn', wp: 'hammer', w: 1.3 }, [St(Dh('Бросок', 80, 80, 44, 340), 50), B('Стена', 110, 95, 520, 1), Bf('Бастион', 1500)], 0, 2200)
     };
     Object.keys(HX).forEach(function (k) { HEROES[k] = HX[k]; if (HEROES[k].pj === 0) HEROES[k].pj = 'orb'; });
     var ROLES = { 'Танк': '#6b8cb8', 'Боец': '#c9743a', 'Ассасин': '#8a5ac8', 'Маг': '#4c7be0', 'Стрелок': '#3f9d6a', 'Поддержка': '#d0a83a' };
-    var SV = { cry: 0, own: ['bront'], games: 0, wins: 0 };
+    var SV = { cry: 0, own: ['tarn'], games: 0, wins: 0 };
     var AUTH = store.get('arena-auth', null);
     if (!(AUTH && AUTH.token)) AUTH = null;
     function api(path, body, cb) {
@@ -1899,8 +1885,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         cb(d || { err: 'Нет ответа' });
       }).catch(function () { cb({ err: 'Нет связи с сервером' }); });
     }
-    function setSave(d) { if (!d) return; SV.cry = +d.cry || 0; SV.own = d.own || ['bront']; SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.synced = 1; }
-    function logout() { AUTH = null; store.set('arena-auth', null); SV.synced = 0; SV.cry = 0; SV.own = ['bront']; SV.games = 0; SV.wins = 0; if (!G || !G.live) pickView(); }
+    function setSave(d) { if (!d) return; SV.cry = +d.cry || 0; SV.own = d.own || ['tarn']; SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.synced = 1; }
+    function logout() { AUTH = null; store.set('arena-auth', null); SV.synced = 0; SV.cry = 0; SV.own = ['tarn']; SV.games = 0; SV.wins = 0; if (!G || !G.live) pickView(); }
     function loadSave() { if (AUTH) return; try { var d = store.get('arena3', null); if (d && typeof d === 'object') { SV.cry = Math.max(0, +d.cry || 0); SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.own = (Array.isArray(d.own) ? d.own : []).filter(function (k) { return HEROES[k]; }); } } catch (e) {} if (SV.own.indexOf('bront') < 0) SV.own.push('bront'); }
     function writeSave() { if (AUTH) return; try { store.set('arena3', SV); } catch (e) {} }
     loadSave();
@@ -2055,7 +2041,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         u.atkt = 10;
         var cc = { x: u.x, y: u.y }; if (aim && s.r >= 100) { cc.x = u.x + aim.x * 90; cc.y = u.y + aim.y * 90; }
         fx({ k: 'ring', x: cc.x, y: cc.y, r: s.r, life: 18, c: tc(u) });
-        G.u.forEach(function (o) { if (o.team !== u.team && !o.gone && !o.dead && !shielded(o) && D(cc, o) <= s.r + o.r) { hitAmt(u, o, d); if (s.slow) o.slow = 120; } });
+        G.u.forEach(function (o) { if (o.team !== u.team && !o.gone && !o.dead && !shielded(o) && D(cc, o) <= s.r + o.r) { hitAmt(u, o, d); if (s.slow) o.slow = 120; if (s.st) o.stn = s.st; } });
       } else if (s.t === 'shot') {
         var t = null, bd = 1e9;
         G.u.forEach(function (o) {
@@ -2070,12 +2056,12 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         if (!t) { u.cds[i] = 20; return false; }
         faceTo(u, t); u.atkt = 10;
         fx({ k: 'proj', x: u.x, y: u.y, x2: t.x, y2: t.y, life: s.d >= 250 ? 14 : 10, c: tc(u), kind: s.d >= 250 ? 'beam' : s.slow ? 'ice' : 'arrow' });
-        hitAmt(u, t, d); if (s.slow) t.slow = 120;
+        hitAmt(u, t, d); if (s.slow) t.slow = 120; if (s.st) t.stn = s.st;
       } else if (s.t === 'dash') {
         var f = u.fv || { x: 0, y: u.team ? 1 : -1 };
         u.x = clamp(u.x + f.x * s.len, 12, WW - 12); u.y = clamp(u.y + f.y * s.len, 12, WH - 12);
         fx({ k: 'ring', x: u.x, y: u.y, r: Math.max(20, s.r), life: 12, c: tc(u) });
-        if (d > 0) G.u.forEach(function (o) { if (o.team !== u.team && !o.gone && !o.dead && !shielded(o) && D(u, o) <= s.r + o.r) hitAmt(u, o, d); });
+        if (d > 0) G.u.forEach(function (o) { if (o.team !== u.team && !o.gone && !o.dead && !shielded(o) && D(u, o) <= s.r + o.r) { hitAmt(u, o, d); if (s.st) o.stn = s.st; } });
       } else if (s.t === 'heal') {
         u.atkt = 10; fx({ k: 'ring', x: u.x, y: u.y, r: s.r, life: 20, c: '#4cd68a' });
         G.hero.forEach(function (o) { if (o.team === u.team && !o.dead && D(u, o) <= s.r) { o.hp = Math.min(o.mhp, o.hp + d); fx({ k: 'ring', x: o.x, y: o.y, r: 16, life: 14, c: '#4cd68a' }); } });
@@ -2159,10 +2145,12 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         if (u.buff > 0) u.buff--; if (u.slow > 0) u.slow--;
         if (u.dead) { u.rs--; if (u.rs <= 0) { u.dead = false; u.hp = u.mhp; var q0 = spawnAt(u.team, u.lane); u.x = q0.x; u.y = q0.y; u.wp = u.team ? LP[u.lane].length - 2 : 1; } return; }
         if (D(u, BASEP[u.team]) < 130) u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.03 / 60);
+        if (u.stn > 0) { u.stn--; return; }
         if (u === G.P) playerAct(u); else ai(u);
         return;
       }
       if (u.slow > 0) u.slow--;
+      if (u.stn > 0) { u.stn--; return; }
       if (u.k === 'm') minion(u); else if (u.k === 'tw') tower(u); else if (u.k === 'n') neutral(u);
     }
     function step() {
@@ -2502,6 +2490,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       var T = u.team < 2 ? TEAMC[u.team] : null, c = g;
       if (u.k === 'h') FOOT = 10; else if (u.k === 'm') FOOT = u.lord ? 12 : 4; else if (u.k === 'tw') FOOT = 8; else if (u.k === 'base') FOOT = 13; else FOOT = u.c.b ? 13 : 8;
       c.save(); c.translate(sx, sy + FOOT);
+      if (u.stn > 0) { c.strokeStyle = '#ffe066'; c.lineWidth = 2.5; c.beginPath(); c.ellipse(0, -TOP * .8, 12, 4, G.t * .2, 0, 7); c.stroke(); }
       if (u.k === 'h') {
         TOP = u.key === 'erwin' ? 64 : (HEROES[u.key].v && HEROES[u.key].v.hat === 'wiz') ? 62 : 48;
         TOP *= .78; c.save(); c.scale(.78, .78);
@@ -2691,7 +2680,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       try { var C = HEROES[k]; if (SV.own.indexOf(k) > -1 || SV.cry < C.price) return false; SV.cry -= C.price; SV.own.push(k); writeSave(); return true; } catch (e) { return false; }
     }
     function heroCard(k) {
-      var C = HEROES[k], own = SV.own.indexOf(k) > -1, can = SV.cry >= C.price, pt = portrait(k);
+      var C = HEROES[k], own = SV.own.indexOf(k) > -1 || C.price === 0, can = SV.cry >= C.price, pt = portrait(k);
       var wrap = h('div', { style: 'position:relative;flex:none;width:90px;height:110px' }, pt);
       if (!own) { pt.style.filter = 'grayscale(1) brightness(.55)'; wrap.appendChild(h('div', { style: 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:30px' }, '🔒')); }
       var act = own ? h('button', { class: 'btn primary', style: 'height:38px;padding:0 16px', onclick: function () { start(k); } }, 'Играть')

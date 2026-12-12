@@ -58,7 +58,7 @@ module.exports = function (cfg) {
       return body.slice(0, i);
     } catch (e) { return null; }
   }
-  const pub = a => ({ cry: a.save.cry, own: a.save.own, games: a.save.games, wins: a.save.wins });
+  const pub = a => ({ cry: a.save.cry, own: ['tarn'].concat((a.save.own || []).filter(k => k !== 'tarn' && cfg.priceOf(k) != null)), games: a.save.games, wins: a.save.wins });
 
   async function auth(mode, name, pass) {
     const key = keyOf(name);
@@ -67,7 +67,7 @@ module.exports = function (cfg) {
     if (String(pass).length > 64) return { err: 'Пароль слишком длинный' };
     if (mode === 'reg') {
       const salt = crypto.randomBytes(16).toString('hex');
-      const acc = { disp: cleanName(name), salt: salt, hash: hashPw(pass, salt), save: { cry: 0, own: ['bront'], games: 0, wins: 0 }, last: 0, created: Date.now() };
+      const acc = { disp: cleanName(name), salt: salt, hash: hashPw(pass, salt), save: { cry: 0, own: ['tarn'], games: 0, wins: 0 }, last: 0, created: Date.now() };
       if (useSb) { if (!(await sbPut(key, acc, true))) return { err: 'Такое имя уже занято' }; cache.set(key, acc); }
       else { if (await get(key)) return { err: 'Такое имя уже занято' }; await put(key, acc); }
       return { token: sign(key), name: acc.disp, save: pub(acc) };
