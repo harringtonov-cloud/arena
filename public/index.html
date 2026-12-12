@@ -2598,9 +2598,11 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       drawFxGround();
       if (G.aim && G.aim.on && !P.dead && P.sk[G.aim.i]) {
         var A = G.aim, sk = P.sk[A.i], ln = sk.t === 'shot' ? sk.range : sk.t === 'dash' ? sk.len : 90;
-        g.save(); g.translate(WH - P.y, P.x); g.rotate(Math.atan2(A.x, -A.y)); g.fillStyle = 'rgba(255,255,255,.26)'; g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1.5;
-        if (sk.t === 'shot' || sk.t === 'dash') { var wd = sk.t === 'shot' ? 26 : Math.max(20, sk.r || 20); g.fillRect(0, -wd, ln, wd * 2); g.strokeRect(0, -wd, ln, wd * 2); }
-        else { var cx2 = sk.r >= 100 ? ln : 0; g.beginPath(); g.arc(cx2, 0, sk.r || 60, 0, 7); g.fill(); g.stroke(); }
+        g.save(); g.translate(WH - P.y, P.x + 8);
+        g.setLineDash([6, 5]); g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, ln, 0, 7); g.stroke(); g.setLineDash([]);
+        g.rotate(Math.atan2(A.x, -A.y)); g.fillStyle = 'rgba(80,200,255,.38)'; g.strokeStyle = '#bff0ff'; g.lineWidth = 2.5;
+        if (sk.t === 'shot' || sk.t === 'dash') { var wd = sk.t === 'shot' ? 22 : Math.max(18, sk.r || 18); g.fillRect(0, -wd, ln, wd * 2); g.strokeRect(0, -wd, ln, wd * 2); g.fillStyle = '#bff0ff'; g.beginPath(); g.moveTo(ln + 14, 0); g.lineTo(ln - 4, -12); g.lineTo(ln - 4, 12); g.closePath(); g.fill(); }
+        else { var cx2 = sk.r >= 100 ? ln : 0; g.beginPath(); g.arc(cx2, 0, sk.r || 60, 0, 7); g.fill(); g.stroke(); if (cx2) { g.beginPath(); g.moveTo(0, 0); g.lineTo(cx2, 0); g.stroke(); } }
         g.restore();
       }
       G.u.filter(function (u) { return !u.dead && !u.gone; }).sort(function (a, b) { return a.x - b.x; }).forEach(drawU);
@@ -2795,10 +2797,10 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         b.addEventListener('pointermove', function (e) {
           if (!st || !G || !G.aim) return;
           var p = toLand(e.clientX - st.x, e.clientY - st.y), vx = p.y, vy = -p.x, n = Math.hypot(vx, vy);
-          if (n > 10) { G.aim.x = vx / n; G.aim.y = vy / n; G.aim.on = true; }
+          if (n > 10) { G.aim.x = vx / n; G.aim.y = vy / n; G.aim.on = true; var kk = Math.min(1, 34 / n); b.style.transform = 'translate(' + (e.clientX - st.x) * kk + 'px,' + (e.clientY - st.y) * kk + 'px) scale(1.12)'; }
         });
-        b.addEventListener('pointerup', function () { if (!st) return; var a = G && G.aim && G.aim.on ? { x: G.aim.x, y: G.aim.y } : null; st = null; if (G) G.aim = null; doSkill(i, a); });
-        b.addEventListener('pointercancel', function () { st = null; if (G) G.aim = null; });
+        b.addEventListener('pointerup', function () { if (!st) return; var a = G && G.aim && G.aim.on ? { x: G.aim.x, y: G.aim.y } : null; st = null; if (G) G.aim = null; b.style.transform = ''; doSkill(i, a); });
+        b.addEventListener('pointercancel', function () { st = null; b.style.transform = ''; if (G) G.aim = null; });
       });
       var heal = rb('Лечение', 'right:176px;bottom:20px', 44, 'Лечение', 'rgba(30,120,80,.8)', '#8fe0b4');
       heal.addEventListener('pointerdown', function (e) { e.preventDefault(); if (G && !G.paused) { if (G.net) netSend({ t: 'heal' }); else doHeal(); } });
