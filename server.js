@@ -83,7 +83,7 @@ const humans = (R, t) => R.players.filter(p => p.team === t).length;
 let PID = 0;
 
 function roomInfo(R) {
-  R.players.forEach(p => send(p.ws, { t: 'room', code: R.code, you: p.id, players: R.players.map(q => ({ id: q.id, name: q.name, hero: q.hero, team: q.team, host: q === R.host })) }));
+  R.players.forEach(p => send(p.ws, { t: 'room', code: R.code, you: p.id, players: R.players.map(q => ({ id: q.id, name: q.name, hero: q.hero, team: q.team, host: q === R.host })), startIn: R.pub ? Math.max(0, Math.ceil((R.startAt - Date.now()) / 1000)) : undefined }));
 }
 function addPlayer(R, ws, m) {
   const A = m._acc, own = ['tarn'].concat(A.acc.save.own.filter(k => k !== 'tarn' && KEYS.includes(k)));
@@ -91,7 +91,7 @@ function addPlayer(R, ws, m) {
   R.players.push(p); ws.P = p; ws.R = R; if (!R.host) R.host = p; return p;
 }
 function startRoom(R) {
-  R.started = true;
+  R.started = true; clearInterval(R.tick);
   const used = new Set(R.players.map(p => p.hero)), slots = [];
   for (let t = 0; t < 2; t++) {
     R.players.filter(p => p.team === t).slice(0, 3).forEach(p => slots.push({ team: t, key: p.hero, pid: p.id, name: p.name }));
@@ -116,14 +116,14 @@ function award(R) {
   R.players.forEach(p => {
     const u = G.hero.find(x => x.pid === p.id); if (!u || !p.key) return;
     const win = G.over === (u.team ? 2 : 1), gain = (win ? 300 : 100) + (u.kills || 0) * 20 + (G.twk[u.team] || 0) * 30 + (u.bossK || 0) * 100;
-    ACC.grant(p.key, gain, win).then(sv => { if (sv) send(p.ws, { t: 'reward', gain, save: sv }); }).catch(() => {});
+    ACC.grant(p.key, gain, win, { hero: u.key, k: u.kills || 0, d: u.deaths || 0, on: 1 }).then(sv => { if (sv) send(p.ws, { t: 'reward', gain, save: sv }); }).catch(() => {});
   });
 }
 function drop(ws) {
   const R = ws.R, p = ws.P; if (!R || !p) return;
   R.players = R.players.filter(q => q !== p); ws.R = ws.P = null;
   if (R.started) { const u = R.sim.G().hero.find(x => x.pid === p.id); if (u) u.human = false; }
-  if (!R.players.length) { clearInterval(R.timer); rooms.delete(R.code); return; }
+  if (!R.players.length) { clearInterval(R.timer); clearInterval(R.tick); rooms.delete(R.code); return; }
   if (R.host === p) R.host = R.players[0];
   if (!R.started) roomInfo(R);
 }
@@ -148,14 +148,14 @@ app.get('/api/social', wrap(async (req, res) => res.json(await SOC.get(bearer(re
 app.post('/api/friend', wrap(async (req, res) => { if (limited(req, 40)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await SOC.act(bearer(req), String(b.op), b.name)); }));
 app.post('/api/report', wrap(async (req, res) => { if (limited(req, 20)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await SOC.report(bearer(req), b.name, String(b.reason), b.text)); }));
 app.post('/api/buy', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.buy(bearer(req), String((req.body || {}).hero))); }));
-app.post('/api/reward', wrap(async (req, res) => { if (limited(req, 30)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await ACC.reward(bearer(req), b.gain, !!b.win)); }));
+app.post('/api/reward', wrap(async (req, res) => { if (limited(req, 30)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await ACC.reward(bearer(req), b.gain, !!b.win, { hero: b.hero, k: b.k, d: b.d })); }));
 const server = http.createServer(app), wss = new WebSocketServer({ server, path: '/ws' });
 wss.on('connection', ws => {
   ws.alive = true; ws.on('pong', () => { ws.alive = true; });
   ws.on('message', raw => {
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || typeof m.t !== 'string') return;
-    if ((m.t === 'create' || m.t === 'join') && !ws.R) {
+    if ((m.t === 'create' || m.t === 'join' || m.t === 'quick') && !ws.R) {
       ACC.me(m.token).then(a => { if (!a) return send(ws, { t: 'err', m: 'Войдите в аккаунт', auth: 1 }); if (ws.R) return; m._acc = a; handle(ws, m); }).catch(() => send(ws, { t: 'err', m: 'Ошибка сервера' }));
       return;
     }
@@ -167,6 +167,17 @@ function handle(ws, m) {
   {
     let R = ws.R;
     if (m.t === 'create' && !R) { R = { code: newCode(), players: [], host: null, started: false }; rooms.set(R.code, R); addPlayer(R, ws, m); roomInfo(R); }
+    else if (m.t === 'quick' && !R) {
+      let Q = [...rooms.values()].find(r => r.pub && !r.started && r.players.length < 6);
+      if (!Q) {
+        Q = { code: newCode(), players: [], host: null, started: false, pub: true, startAt: Date.now() + 20000 }; rooms.set(Q.code, Q);
+        Q.tick = setInterval(() => {
+          if (Q.started) return clearInterval(Q.tick);
+          if (Date.now() >= Q.startAt || Q.players.length >= 6) { clearInterval(Q.tick); if (Q.players.length) startRoom(Q); } else roomInfo(Q);
+        }, 1000);
+      }
+      addPlayer(Q, ws, m); roomInfo(Q);
+    }
     else if (m.t === 'join' && !R) {
       const J = rooms.get(String(m.code || '').toUpperCase());
       if (!J) return send(ws, { t: 'err', m: 'Комната не найдена' });

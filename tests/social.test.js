@@ -53,5 +53,15 @@ const until = async (f, ms = 5000) => { const t = Date.now(); while (!f()) { if 
   assert.equal((await post('/api/report', { name: 'Борис', reason: 'abuse' }, B.token)).err, 'Нельзя пожаловаться на себя');
   assert.equal((await post('/api/report', { name: 'Анна', reason: 'abuse' }, 'bad-token')).err, 'auth');
   [a, b, c2].forEach(w => w.close());
+  // быстрый бой: двое попадают в одну публичную комнату с обратным отсчётом
+  const q1 = await sock(), q2 = await sock();
+  q1.send(JSON.stringify({ t: 'quick', token: A.token })); await until(() => q1.msgs.some(m => m.t === 'room'));
+  q2.send(JSON.stringify({ t: 'quick', token: B.token })); await until(() => q2.msgs.some(m => m.t === 'room'));
+  const r1 = q1.msgs.filter(m => m.t === 'room').pop(), r2 = q2.msgs.filter(m => m.t === 'room').pop();
+  assert.equal(r1.code, r2.code, 'быстрый бой: одна комната');
+  assert.ok(r2.startIn > 0 && r2.startIn <= 20, 'есть обратный отсчёт');
+  await until(() => q1.msgs.filter(m => m.t === 'room').pop().players.length === 2);
+  assert.equal((await get('/api/me', A.token)).save.hist.length, 0, 'история боёв пока пуста');
+  [q1, q2].forEach(w => w.close());
   console.log('социальные функции Арены: всё работает');
 })().then(() => { srv.kill(); process.exit(0); }).catch(e => { console.error('ОШИБКА:', e); srv.kill(); process.exit(1); });
