@@ -148,6 +148,52 @@ app.get('/api/social', wrap(async (req, res) => res.json(await SOC.get(bearer(re
 app.post('/api/friend', wrap(async (req, res) => { if (limited(req, 40)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await SOC.act(bearer(req), String(b.op), b.name)); }));
 app.post('/api/report', wrap(async (req, res) => { if (limited(req, 20)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await SOC.report(bearer(req), b.name, String(b.reason), b.text)); }));
 app.post('/api/buy', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.buy(bearer(req), String((req.body || {}).hero))); }));
+/* ---- панель жалоб: работает только если на сервере задан ADMIN_KEY ---- */
+const ADMIN_KEY = process.env.ADMIN_KEY || '';
+const adminOk = req => { const k = String((req.body && req.body.key) || req.query.key || ''); return ADMIN_KEY.length >= 8 && k.length === ADMIN_KEY.length && require('crypto').timingSafeEqual(Buffer.from(k), Buffer.from(ADMIN_KEY)); };
+app.get('/api/admin/reports', wrap(async (req, res) => {
+  if (limited(req, 30)) return res.status(429).json({ err: 'Слишком часто' });
+  if (!adminOk(req)) return res.status(403).json({ err: 'Неверный ключ' });
+  const rows = (await ACC.list('rep/', 100)).map(x => Object.assign({ id: x.key }, x.data));
+  const out = [];
+  for (const r of rows) { const t = await ACC.get(ACC.keyOf(r.target)); out.push(Object.assign(r, { muted: !!(t && t.muteUntil > Date.now()) })); }
+  res.json({ reports: out.sort((a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1) || b.at - a.at) });
+}));
+app.post('/api/admin/act', wrap(async (req, res) => {
+  if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' });
+  if (!adminOk(req)) return res.status(403).json({ err: 'Неверный ключ' });
+  const b = req.body || {}, id = String(b.id || ''); if (!id.startsWith('rep/')) return res.json({ err: 'Нет такой жалобы' });
+  const r = await ACC.get(id); if (!r) return res.json({ err: 'Нет такой жалобы' });
+  if (b.op === 'resolve') { r.status = 'done'; await ACC.put(id, r); return res.json({ ok: 1 }); }
+  if (b.op === 'mute' || b.op === 'unmute') {
+    const k = ACC.keyOf(r.target), t = await ACC.get(k); if (!t) return res.json({ err: 'Игрок не найден' });
+    const mins = Math.max(1, Math.min(43200, Math.floor(+b.minutes || 60)));
+    t.muteUntil = b.op === 'mute' ? Date.now() + mins * 60000 : 0; await ACC.put(k, t);
+    rooms.forEach(R => R.players.forEach(p => { if (p.key === k) p.mute = t.muteUntil; }));
+    if (b.op === 'mute') { r.status = 'done'; await ACC.put(id, r); }
+    return res.json({ ok: 1 });
+  }
+  res.json({ err: 'Неизвестное действие' });
+}));
+app.get('/admin', (req, res) => res.type('html').send(`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Жалобы Арены</title>
+<style>body{font:15px system-ui;background:#111820;color:#eee;margin:0;padding:12px}input,button{font:inherit;padding:10px;border-radius:10px;border:1px solid #456;background:#1c2733;color:#fff}button{cursor:pointer}.c{background:#1c2733;border-radius:12px;padding:12px;margin:10px 0}.d{opacity:.5}small{color:#9ab}</style>
+<h2>Жалобы Арены</h2><input id=k type=password placeholder="Ключ" style="width:60%"> <button id=go>Показать</button><div id=o></div>
+<script>
+var K=document.getElementById('k'),O=document.getElementById('o');try{K.value=sessionStorage.getItem('ak')||''}catch(e){}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+var RS={abuse:'Оскорбления',cheat:'Читы',afk:'Бездействие',spam:'Спам',other:'Другое'};
+function act(id,op,m){fetch('/api/admin/act',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:K.value,id:id,op:op,minutes:m})}).then(function(r){return r.json()}).then(function(d){if(d.err)alert(d.err);load()})}
+function load(){try{sessionStorage.setItem('ak',K.value)}catch(e){}fetch('/api/admin/reports?key='+encodeURIComponent(K.value)).then(function(r){return r.json()}).then(function(d){
+ if(d.err){O.textContent=d.err;return}
+ O.innerHTML=d.reports.length?'':'<p>Жалоб нет.</p>';
+ d.reports.forEach(function(r){var e=document.createElement('div');e.className='c'+(r.status==='open'?'':' d');
+  e.innerHTML='<b>'+esc(r.target)+'</b> '+(r.muted?'🔇':'')+' <small>от '+esc(r.from)+' · '+esc(RS[r.reason]||r.reason)+' · '+new Date(r.at).toLocaleString('ru')+'</small><p>'+esc(r.text||'без текста')+'</p>';
+  if(r.status==='open'){[['Мут 1 ч',60],['Мут 24 ч',1440],['Мут 7 дн',10080]].forEach(function(x){var b=document.createElement('button');b.textContent=x[0];b.onclick=function(){act(r.id,'mute',x[1])};e.appendChild(b);e.appendChild(document.createTextNode(' '))});
+   var b2=document.createElement('button');b2.textContent='Закрыть';b2.onclick=function(){act(r.id,'resolve')};e.appendChild(b2)}
+  if(r.muted){var b3=document.createElement('button');b3.textContent='Снять мут';b3.onclick=function(){act(r.id,'unmute')};e.appendChild(b3)}
+  O.appendChild(e)})})}
+document.getElementById('go').onclick=load;if(K.value)load();
+</script>`));
 app.post('/api/reward', wrap(async (req, res) => { if (limited(req, 30)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await ACC.reward(bearer(req), b.gain, !!b.win, { hero: b.hero, k: b.k, d: b.d })); }));
 const server = http.createServer(app), wss = new WebSocketServer({ server, path: '/ws' });
 wss.on('connection', ws => {

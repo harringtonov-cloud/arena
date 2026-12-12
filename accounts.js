@@ -40,6 +40,16 @@ module.exports = function (cfg) {
     if (useSb) { const d = await sbGet(key); if (d) cache.set(key, d); return d; }
     loadFile(); return cache.get(key) || null;
   }
+  /* список записей по префиксу ключа (для панели жалоб) */
+  async function list(prefix, limit) {
+    if (useSb) {
+      const r = await fetch(SB_URL + '/rest/v1/accounts?name=like.' + encodeURIComponent(prefix + '*') + '&select=name,data&order=name.desc&limit=' + (limit || 100), { headers: H() });
+      if (!r.ok) throw new Error('db list ' + r.status);
+      return (await r.json()).map(x => ({ key: x.name, data: x.data }));
+    }
+    loadFile(); const o = []; cache.forEach((v, k) => { if (k.startsWith(prefix)) o.push({ key: k, data: v }); });
+    return o.sort((x, y) => (x.key < y.key ? 1 : -1)).slice(0, limit || 100);
+  }
   async function put(key, acc) { cache.set(key, acc); if (useSb) await sbPut(key, acc, false); else flushFile(); }
 
   const cleanName = n => String(n || '').trim().replace(/\s+/g, ' ').replace(/[<>&"'\\\/]/g, '').slice(0, 14);
@@ -106,5 +116,5 @@ module.exports = function (cfg) {
     const a = await get(key); if (!a) return null;
     a.save.cry += gain; a.save.games++; if (win) a.save.wins++; addHist(a.save, gain, win, extra); a.last = Date.now(); await put(key, a); return pub(a);
   }
-  return { auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put };
+  return { auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
 };
