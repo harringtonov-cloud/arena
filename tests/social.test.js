@@ -7,7 +7,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'arena-'));
 for (const f of ['server.js', 'accounts.js', 'social.js']) fs.copyFileSync(path.join(__dirname, '..', f), path.join(tmp, f));
 fs.cpSync(path.join(__dirname, '..', 'public'), path.join(tmp, 'public'), { recursive: true });
 fs.symlinkSync(path.join(__dirname, '..', 'node_modules'), path.join(tmp, 'node_modules'));
-const srv = spawn('node', ['server.js'], { cwd: tmp, env: { ...process.env, PORT: String(PORT), CHAT_BLOCKLIST: 'плохоеслово', SUPABASE_URL: '', SUPABASE_KEY: '' }, stdio: 'inherit' });
+const srv = spawn('node', ['server.js'], { cwd: tmp, env: { ...process.env, PORT: String(PORT), CHAT_BLOCKLIST: 'плохоеслово', ADMIN_KEY: 'test-admin-key-123', SUPABASE_URL: '', SUPABASE_KEY: '' }, stdio: 'inherit' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const post = async (p, b, tok) => (await fetch(BASE + p, { method: 'POST', headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: JSON.stringify(b) })).json();
 const get = async (p, tok) => (await fetch(BASE + p, { headers: { authorization: 'Bearer ' + tok } })).json();
@@ -63,5 +63,14 @@ const until = async (f, ms = 5000) => { const t = Date.now(); while (!f()) { if 
   await until(() => q1.msgs.filter(m => m.t === 'room').pop().players.length === 2);
   assert.equal((await get('/api/me', A.token)).save.hist.length, 0, 'история боёв пока пуста');
   [q1, q2].forEach(w => w.close());
+  // панель жалоб
+  assert.equal((await (await fetch(BASE + '/api/admin/reports?key=wrong')).json()).err, 'Неверный ключ');
+  const rep = (await (await fetch(BASE + '/api/admin/reports?key=test-admin-key-123')).json()).reports;
+  assert.ok(rep.length >= 1 && rep[0].status === 'open', 'жалобы видны в панели');
+  assert.equal((await post('/api/admin/act', { key: 'test-admin-key-123', id: rep[0].id, op: 'mute', minutes: 60 })).ok, 1);
+  const rep2 = (await (await fetch(BASE + '/api/admin/reports?key=test-admin-key-123')).json()).reports;
+  assert.ok(rep2.some(x => x.id === rep[0].id && x.status === 'done' && x.muted), 'мут выдан, жалоба закрыта');
+  assert.equal((await post('/api/admin/act', { key: 'bad', id: rep[0].id, op: 'resolve' })).err, 'Неверный ключ');
+  assert.equal((await fetch(BASE + '/admin')).status, 200);
   console.log('социальные функции Арены: всё работает');
 })().then(() => { srv.kill(); process.exit(0); }).catch(e => { console.error('ОШИБКА:', e); srv.kill(); process.exit(1); });
