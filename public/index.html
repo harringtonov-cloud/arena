@@ -1885,7 +1885,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         cb(d || { err: 'Нет ответа' });
       }).catch(function () { cb({ err: 'Нет связи с сервером' }); });
     }
-    function setSave(d) { if (!d) return; SV.cry = +d.cry || 0; SV.own = d.own || ['tarn']; SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.synced = 1; }
+    function setSave(d) { if (!d) return; SV.cry = +d.cry || 0; SV.own = d.own || ['tarn']; SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.hist = Array.isArray(d.hist) ? d.hist : []; SV.synced = 1; }
     function logout() { AUTH = null; store.set('arena-auth', null); SV.synced = 0; SV.cry = 0; SV.own = ['tarn']; SV.games = 0; SV.wins = 0; if (!G || !G.live) pickView(); }
     function loadSave() { if (AUTH) return; try { var d = store.get('arena3', null); if (d && typeof d === 'object') { SV.cry = Math.max(0, +d.cry || 0); SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.own = (Array.isArray(d.own) ? d.own : []).filter(function (k) { return HEROES[k]; }); } } catch (e) {} if (SV.own.indexOf('bront') < 0) SV.own.push('bront'); }
     function writeSave() { if (AUTH) return; try { store.set('arena3', SV); } catch (e) {} }
@@ -2617,7 +2617,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       if (G.endShown) return; G.endShown = true;
       var P = G.P, win = G.over === (P.team ? 2 : 1), tw = G.twk[P.team], bk = P.bossK || 0, gain = (win ? 300 : 100) + P.kills * 20 + tw * 30 + bk * 100;
       if (G.net) { /* онлайн: награду начисляет сервер */ }
-      else if (AUTH) api('/api/reward', { gain: gain, win: win }, function (d) { if (d.save) setSave(d.save); });
+      else if (AUTH) api('/api/reward', { gain: gain, win: win, hero: P.key, k: P.kills, d: P.deaths }, function (d) { if (d.save) setSave(d.save); });
       else try { loadSave(); SV.cry += gain; SV.games++; if (win) SV.wins++; writeSave(); } catch (e) {}
       showOv(h('div', { class: 'card stack', style: 'width:100%;max-width:300px;text-align:center' },
         h('h2', { style: 'margin:0' }, win ? 'Победа!' : 'Поражение'),
@@ -2739,6 +2739,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         h('div', { class: 'card', style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px' }, h('b', {}, '💎 Кристаллы: ' + SV.cry), h('span', { style: 'color:var(--os-sub);font-size:13px' }, 'Героев: ' + Object.keys(HEROES).filter(function (k) { return SV.own.indexOf(k) > -1 || HEROES[k].price === 0; }).length + ' из ' + Object.keys(HEROES).length + ' · Побед: ' + SV.wins + '/' + SV.games)),
         h('p', { class: 'note-p', style: 'margin:0 0 12px' }, 'Бой 3 на 3 в горизонтальном режиме. Кристаллы дают за победу, убийства, башни и боссов. Откройте новых героев!'),
         pcCard(),
+        h('button', { class: 'btn', style: 'width:100%;margin-bottom:8px', onclick: function () { profileView(); } }, '📊 Профиль'),
         AUTH && NET.ok ? h('button', { class: 'btn', style: 'width:100%;margin-bottom:12px', onclick: function () { friendsView(''); } }, '👥 Друзья и жалобы') : null,
         h('div', { class: 'card stack', style: 'margin-bottom:12px' }, h('b', {}, 'Онлайн 3 на 3'),
           NET.ok ? h('button', { class: 'btn primary', onclick: function () { onlineView(); } }, 'Создать комнату / Войти по коду') : h('span', { style: 'color:var(--os-sub);font-size:13px' }, 'Онлайн работает только в версии на Render. Здесь — бой против ботов.')),
@@ -2947,9 +2948,21 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       function go(m) { m.token = AUTH && AUTH.token; m.hero = SV.own[0]; netConnect(function () { netSend(m); }, function (t) { st.textContent = t; }); }
       el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Онлайн 3 на 3'), st,
         h('div', { class: 'stack' },
-          h('button', { class: 'btn primary', onclick: function () { go({ t: 'create' }); } }, 'Создать комнату'),
+          h('button', { class: 'btn primary', onclick: function () { go({ t: 'quick' }); } }, '⚡ Быстрый бой'),
+          h('button', { class: 'btn', onclick: function () { go({ t: 'create' }); } }, 'Создать комнату'),
           h('div', { class: 'row' }, inp, h('button', { class: 'btn', onclick: function () { go({ t: 'join', code: inp.value.toUpperCase().trim() }); } }, 'Войти по коду')),
           h('button', { class: 'btn', onclick: function () { pickView(); } }, 'Назад'))));
+    }
+    function profileView() {
+      var g = SV.games || 0, w = SV.wins || 0, own = Object.keys(HEROES).filter(function (k) { return SV.own.indexOf(k) > -1 || HEROES[k].price === 0; });
+      var rows = (SV.hist || []).slice().reverse().map(function (x) {
+        var hn = HEROES[x.hero] ? HEROES[x.hero].n : '—', dt = new Date(x.at);
+        return h('div', { class: 'card', style: 'display:flex;justify-content:space-between;gap:8px;margin-bottom:6px;color:' + (x.win ? '#4cd68a' : '#ff8a80') }, h('b', {}, x.win ? 'Победа' : 'Поражение'), h('span', { style: 'color:var(--os-sub)' }, hn + ' · ' + x.k + '/' + x.d + (x.on ? ' · онлайн' : '')), h('span', {}, '+' + x.gain + ' 💎'));
+      });
+      el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Профиль' + (AUTH && AUTH.name ? ': ' + AUTH.name : '')),
+        h('div', { class: 'card stack' }, h('div', {}, '💎 Кристаллы: ' + SV.cry), h('div', {}, 'Боёв: ' + g + ' · Побед: ' + w + ' · Процент побед: ' + (g ? Math.round(w * 100 / g) : 0) + '%'), h('div', {}, 'Героев: ' + own.length + ' из ' + Object.keys(HEROES).length)),
+        h('b', {}, 'Последние бои'), AUTH ? (rows.length ? rows : h('p', { class: 'note-p' }, 'Пока нет боёв.')) : h('p', { class: 'note-p' }, 'История боёв сохраняется для вошедших в аккаунт.'),
+        h('button', { class: 'btn', style: 'margin-top:8px', onclick: function () { pickView(); } }, 'Назад')));
     }
     function lobbyView() {
       var R = NET.room, me = R.players.filter(function (p) { return p.id === R.you; })[0] || {};
@@ -2958,7 +2971,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
           R.players.filter(function (p) { return p.team === tm; }).map(function (p) { return h('div', {}, (p.host ? '★ ' : '') + p.name + ' — ' + HEROES[p.hero].n + (p.id === R.you ? ' (вы)' : ''), p.id === R.you ? null : h('button', { class: 'btn', style: 'height:26px;padding:0 8px;margin-left:8px;font-size:12px', onclick: function () { reportView(p.name); } }, '⚠')); }),
           h('button', { class: 'btn', onclick: function () { netSend({ t: 'team', team: tm }); } }, 'Сюда'));
       }
-      el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Комната ' + R.code), h('p', { class: 'note-p' }, 'Скажите код друзьям. Пустые места займут боты.'),
+      el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Комната ' + R.code), h('p', { class: 'note-p' }, R.startIn !== undefined ? 'Ищем игроков: ' + R.players.length + ' из 6. Старт через ' + R.startIn + ' с, пустые места займут боты.' : 'Скажите код друзьям. Пустые места займут боты.'),
         col(0), col(1), h('b', {}, 'Ваш герой (только купленные):'),
         h('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin:6px 0' }, SV.own.map(function (k) { return h('button', { class: 'btn' + (me.hero === k ? ' primary' : ''), style: 'height:36px;padding:0 12px', onclick: function () { netSend({ t: 'hero', hero: k }); } }, HEROES[k].n); })),
         me.host ? h('button', { class: 'btn primary', onclick: function () { netSend({ t: 'start' }); } }, 'Начать бой') : h('div', { style: 'color:var(--os-sub)' }, 'Ждём, пока хозяин начнёт…'),

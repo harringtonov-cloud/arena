@@ -58,7 +58,7 @@ module.exports = function (cfg) {
       return body.slice(0, i);
     } catch (e) { return null; }
   }
-  const pub = a => ({ cry: a.save.cry, own: ['tarn'].concat((a.save.own || []).filter(k => k !== 'tarn' && cfg.priceOf(k) != null)), games: a.save.games, wins: a.save.wins });
+  const pub = a => ({ cry: a.save.cry, own: ['tarn'].concat((a.save.own || []).filter(k => k !== 'tarn' && cfg.priceOf(k) != null)), games: a.save.games, wins: a.save.wins, hist: Array.isArray(a.save.hist) ? a.save.hist : [] });
 
   async function auth(mode, name, pass) {
     const key = keyOf(name);
@@ -89,17 +89,22 @@ module.exports = function (cfg) {
     s.cry -= price; s.own.push(hero); await put(m.key, m.acc); return { save: pub(m.acc) };
   }
   /* бой с ботами: награду присылает клиент, поэтому есть потолок и пауза между наградами */
-  async function reward(tok, gain, win) {
+  function addHist(s, gain, win, x) {
+    x = x || {}; const hero = typeof x.hero === 'string' && /^[a-z]{2,12}$/.test(x.hero) ? x.hero : '';
+    const n = v => Math.max(0, Math.min(99, Math.floor(+v || 0)));
+    s.hist = (Array.isArray(s.hist) ? s.hist : []).concat([{ at: Date.now(), hero, win: !!win, gain: gain, k: n(x.k), d: n(x.d), on: x.on ? 1 : 0 }]).slice(-10);
+  }
+  async function reward(tok, gain, win, extra) {
     const m = await me(tok); if (!m) return { err: 'auth' };
     const s = m.acc.save, now = Date.now();
     if (now - (m.acc.last || 0) < 60000) return { save: pub(m.acc), note: 'Слишком часто' };
     gain = Math.max(0, Math.min(700, Math.floor(+gain || 0)));
-    s.cry += gain; s.games++; if (win) s.wins++; m.acc.last = now; await put(m.key, m.acc); return { save: pub(m.acc), gain: gain };
+    s.cry += gain; s.games++; if (win) s.wins++; addHist(s, gain, win, extra); m.acc.last = now; await put(m.key, m.acc); return { save: pub(m.acc), gain: gain };
   }
   /* онлайн-бой: награду считает сервер */
-  async function grant(key, gain, win) {
+  async function grant(key, gain, win, extra) {
     const a = await get(key); if (!a) return null;
-    a.save.cry += gain; a.save.games++; if (win) a.save.wins++; a.last = Date.now(); await put(key, a); return pub(a);
+    a.save.cry += gain; a.save.games++; if (win) a.save.wins++; addHist(a.save, gain, win, extra); a.last = Date.now(); await put(key, a); return pub(a);
   }
   return { auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put };
 };
