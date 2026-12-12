@@ -1836,6 +1836,9 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function S2W(sx, sy) { return { x: sy, y: WH - sx }; }
     var LP = LPS.map(function (l) { return l.map(function (q) { return S2W(q[0], q[1]); }); });
     var BASEP = [S2W(62, 738), S2W(738, 62)];
+    /* кусты: герой внутри невидим для врагов, пока они не подойдут близко или он сам не атакует */
+    var BUSH = [[200, 250], [330, 300], [250, 160], [600, 550], [470, 500], [550, 640], [250, 420], [550, 380]].map(function (q) { var w = S2W(q[0], q[1]); return { x: w.x, y: w.y, r: 40 }; });
+    function inBush(u) { for (var i = 0; i < BUSH.length; i++) if (Math.hypot(u.x - BUSH[i].x, u.y - BUSH[i].y) < BUSH[i].r) return true; return false; }
     function lanePt(i, f) {
       var P = LP[i], tot = 0, k; for (k = 1; k < P.length; k++) tot += Math.hypot(P[k].x - P[k - 1].x, P[k].y - P[k - 1].y);
       var want = tot * f, acc = 0;
@@ -1978,6 +1981,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function nearest(u, range, skipN) {
       var best = null, bd = 1e9;
       G.u.forEach(function (o) {
+        if (o.team === u.team || o.gone || o.dead || o.hid) return;
         if (o.team === u.team || o.gone || o.dead) return;
         if (o.team === 2 && (skipN || u.k === 'm')) return;
         if (shielded(o)) return;
@@ -2044,7 +2048,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       if (b.hp <= 0) die(b, a);
     }
     function attack(u, t) {
-      faceTo(u, t); u.atkt = 10;
+      faceTo(u, t); u.atkt = 10; if (u.k === 'h') u.rev = 90;
       if (u.k === 'h' && u.rng < 70) fx({ k: 'slash', x: u.x, y: u.y, d: u.face, life: 8, c: tc(u) });
       else fx({ k: 'proj', x: u.x, y: u.y, x2: t.x, y2: t.y, life: 8, c: tc(u), kind: (HEROES[u.key] && HEROES[u.key].pj) || 'orb' });
       hitAmt(u, t, dmgOf(u)); u.cdt = u.cd;
@@ -2052,7 +2056,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function castSkill(u, i, aim) {
       var s = u.sk[i];
       if (!u || u.dead || u.lvl < REQ[i] || u.cds[i] > 0) return false;
-      var amp = (1 + 0.08 * (u.lvl - 1)) * (1 + u.amp), d = (s.d || 0) * amp;
+      var amp = (1 + 0.08 * (u.lvl - 1)) * (1 + u.amp), d = (s.d || 0) * amp; u.rev = 90;
       if (aim) u.fv = { x: aim.x, y: aim.y };
       if (s.t === 'burst') {
         u.atkt = 10;
@@ -2062,7 +2066,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       } else if (s.t === 'shot') {
         var t = null, bd = 1e9;
         G.u.forEach(function (o) {
-          if (o.team === u.team || o.gone || o.dead) return;
+          if (o.team === u.team || o.gone || o.dead || o.hid) return;
           if (shielded(o)) return;
           var dist = D(u, o); if (dist > s.range + o.r) return;
           var score = dist - (o.k === 'h' ? 60 : 0);
@@ -2100,7 +2104,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function tower(u) {
       var best = null, bd = 1e9, hero = null;
       G.u.forEach(function (o) {
-        if (o.team === u.team || o.team > 1 || o.gone || o.dead) return;
+        if (o.team === u.team || o.team > 1 || o.gone || o.dead || o.hid) return;
         var d = D(u, o); if (d > u.rng + o.r) return;
         if (o.k === 'm') { if (d < bd) { bd = d; best = o; } } else if (o.k === 'h' && !hero) hero = o;
       });
@@ -2160,6 +2164,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       if (u.k === 'h') {
         for (var i = 0; i < 3; i++) if (u.cds[i] > 0) u.cds[i]--;
         if (u.buff > 0) u.buff--; if (u.slow > 0) u.slow--;
+        if (u.rev > 0) u.rev--;
         if (u.bufT > 0 && --u.bufT === 0) dropBuf(u);
         if (u.rc > 0) {
           if (u.dead || Math.hypot(u.x - u.rx, u.y - u.ry) > 1.5 || u.hp < u.rhp - 0.01 || u.stn > 0) u.rc = 0;
@@ -2186,6 +2191,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       if (G.hcd > 0) G.hcd--;
       if (G.t === BOSSP.turtle.at) spawnBoss('turtle'); if (G.t === BOSSP.lord.at) spawnBoss('lord');
       G.resp = G.resp.filter(function (r) { if (G.t >= r.t) { if (r.boss) spawnBoss(r.boss); else spawnCamp(r.c); return false; } return true; });
+      G.hero.forEach(function (u) { u.hid = !u.dead && inBush(u) && !(u.rev > 0) && !G.u.some(function (o) { return o.team !== u.team && o.team < 2 && !o.gone && !o.dead && o.k !== 'base' && D(o, u) < 70; }); });
       G.u.slice().forEach(act);
       G.u = G.u.filter(function (o) { return !o.gone; });
       G.fx.forEach(function (f) { f.life--; }); G.fx = G.fx.filter(function (f) { return f.life > 0; });
@@ -2271,10 +2277,15 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         if (Math.abs(x - y) / 1.414 < dr) return false;
         if (Math.hypot(x - BS[0][0], y - BS[0][1]) < 125 || Math.hypot(x - BS[1][0], y - BS[1][1]) < 125) return false;
         for (var k = 0; k < cp.length; k++) if (Math.hypot(x - cp[k].x, y - cp[k].y) < 58) return false;
+        for (var kb = 0; kb < BUSH.length; kb++) if (Math.hypot(x - (WH - BUSH[kb].y), y - BUSH[kb].x) < 62) return false;
         return farFromLane(x, y, dl);
       }
       /* кусты */
-      for (i = 0; i < 90; i++) { var kx = rnd() * LW, ky = rnd() * LH; if (jungle(kx, ky, 52, 48)) { ell(b, kx, ky + 3, 17, 10, 'rgba(10,60,25,.5)'); ell(b, kx - 7, ky, 11, 8, '#2f8a45'); ell(b, kx + 7, ky - 1, 11, 8, '#2f8a45'); ell(b, kx, ky - 4, 10, 7, '#3fa356'); } }
+      BUSH.forEach(function (q, qi) {
+        var bx0 = WH - q.y, by0 = q.x, k2;
+        ell(b, bx0, by0 + 6, 46, 24, 'rgba(10,60,25,.35)');
+        for (k2 = 0; k2 < 9; k2++) { var an = k2 * 0.7 + qi, rr = k2 < 3 ? 6 : 24; var gx3 = bx0 + Math.cos(an) * rr, gy3 = by0 + Math.sin(an) * rr * .7; ell(b, gx3, gy3 + 3, 17, 10, 'rgba(10,60,25,.4)'); ell(b, gx3, gy3, 16, 11, k2 % 2 ? '#2f8a45' : '#3fa356'); ell(b, gx3 - 3, gy3 - 3, 9, 6, '#58bd6c'); }
+      });
       /* деревья */
       var ts = [], tries = 0;
       while (ts.length < 150 && tries++ < 3000) {
@@ -2520,8 +2531,9 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         c.strokeStyle = u === G.P ? '#fff' : T.l; c.lineWidth = u === G.P ? 2.6 : 1.8; c.globalAlpha = .9; c.beginPath(); c.ellipse(0, 0, 14, 5.5, 0, 0, 7); c.stroke(); c.globalAlpha = 1;
         ell(c, 0, 0, 12, 4.5, 'rgba(0,0,0,.25)');
         if (u.buff > 0) { c.strokeStyle = '#ffb02e'; c.lineWidth = 2.5; c.beginPath(); c.ellipse(0, 0, 18, 7, 0, 0, 7); c.stroke(); }
+        if (u.hid) c.globalAlpha = .5;
         c.save(); c.scale(u.face, 1); drawHero(c, u.key, u.team, u.ph, mv, at); c.restore();
-        c.restore();
+        c.globalAlpha = 1; c.restore();
       } else if (u.k === 'm') {
         if (u.lord) { TOP = 108; ell(c, 0, 0, 26, 8, 'rgba(0,0,0,.28)'); c.save(); c.scale(u.face, 1); drawLord(c, u.team, u.ph, mv, at); c.restore(); } else { TOP = 28; ell(c, 0, 0, 7, 2.6, 'rgba(0,0,0,.25)'); c.save(); c.scale(u.face, 1); drawMinion(c, u.team, u.ph, mv, at); c.restore(); }
       } else if (u.k === 'tw') { TOP = 72; drawTower(c, u.team, G.t, u.cdt > u.cd - 6 ? 1 : 0); }
@@ -2572,7 +2584,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       var P = G.P, mw = 104, mh = 104, mx = 10, my = 10, k = mw / LW, FN = ' Roboto, sans-serif';
       g.save(); g.beginPath(); g.arc(mx + mw / 2, my + mh / 2, mw / 2, 0, 7); g.clip(); g.globalAlpha = .93; g.drawImage(BG, mx, my, mw, mh); g.globalAlpha = 1;
       G.u.forEach(function (u) {
-        if (u.dead || u.k === 'm') return;
+        if (u.dead || u.k === 'm' || (u.hid && u.team !== P.team)) return;
         var ux = mx + (WH - u.y) * k, uy = my + u.x * k;
         g.fillStyle = u.k === 'n' ? '#ffd34d' : TEAMC[u.team].m;
         if (u.k === 'h') { g.beginPath(); g.arc(ux, uy, u === P ? 3.8 : 3, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = u === P ? 1.6 : .8; g.stroke(); }
@@ -2617,7 +2629,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         else { var cx2 = sk.r >= 100 ? ln : 0; g.beginPath(); g.arc(cx2, 0, sk.r || 60, 0, 7); g.fill(); g.stroke(); if (cx2) { g.beginPath(); g.moveTo(0, 0); g.lineTo(cx2, 0); g.stroke(); } }
         g.restore();
       }
-      G.u.filter(function (u) { return !u.dead && !u.gone; }).sort(function (a, b) { return a.x - b.x; }).forEach(drawU);
+      G.u.filter(function (u) { return !u.dead && !u.gone && !(u.hid && u.team !== G.P.team); }).sort(function (a, b) { return a.x - b.x; }).forEach(drawU);
       drawFxAir();
       g.restore();
       hud();
@@ -2897,7 +2909,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         var pa = o.pa, ph = o.pht;
         Object.assign(o, d); o.items = d.it || o.items || [];
         o.x = fl ? WW - x : x; o.y = fl ? WH - y : y;
-        if (d.a && !pa) o.atkt = 10; o.pa = d.a; if (d.ht && !ph) o.hit = 4; o.pht = d.ht; o.slow = d.slow ? 1 : 0; o.gone = false;
+        if (d.a && !pa) o.atkt = 10; o.pa = d.a; if (d.ht && !ph) o.hit = 4; o.pht = d.ht; o.slow = d.slow ? 1 : 0; o.hid = d.hid ? 1 : 0; o.gone = false;
         list.push(o); if (d.k === 'h') heroes.push(o);
       });
       G.u = list; G.hero = heroes; G.t = S.T; G.tk = S.tk; G.twk = S.twk; G.open = S.open; G.over = S.o;
