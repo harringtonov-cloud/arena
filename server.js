@@ -99,11 +99,13 @@ function startRoom(R) {
   }
   const S = R.sim = mkSim(rnd, noStore); S.initRoom(slots);
   R.players.forEach(p => { const u = S.G().hero.find(x => x.pid === p.id); if (u) send(p.ws, { t: 'start', me: u.i, team: p.team }); });
+  R.players.forEach(p => { p.act = Date.now(); });
   let last = Date.now(), acc = 0, n = 0; const DT = 1000 / 60;
   R.timer = setInterval(() => {
     const now = Date.now(); acc = Math.min(acc + now - last, 250); last = now;
     while (acc >= DT) {
       acc -= DT; S.step(); n++;
+      if (n % 600 === 0) R.players.forEach(p => { if (p.key && Date.now() - p.act > 90000) { const u = S.G().hero.find(x => x.pid === p.id); if (u && u.human) { u.human = false; if (!p.afk) { p.afk = 1; ACC.penalty(p.key).catch(() => {}); send(p.ws, { t: 'afk' }); } } } });
       if (n % 3 === 0 || S.G().over) { const m = JSON.stringify(S.snap()); R.players.forEach(p => { try { if (p.ws.readyState === 1) p.ws.send(m); } catch (e) {} }); }
       if (S.G().over) { clearInterval(R.timer); setTimeout(() => rooms.delete(R.code), 60000); award(R); break; }
     }
@@ -120,7 +122,7 @@ function award(R) {
 function drop(ws) {
   const R = ws.R, p = ws.P; if (!R || !p) return;
   R.players = R.players.filter(q => q !== p); ws.R = ws.P = null;
-  if (R.started) { const u = R.sim.G().hero.find(x => x.pid === p.id); if (u) u.human = false; }
+  if (R.started) { const u = R.sim.G().hero.find(x => x.pid === p.id); if (u) u.human = false; if (p.key && !R.sim.G().over && !p.afk) ACC.penalty(p.key).catch(() => {}); }
   if (!R.players.length) { clearInterval(R.timer); clearInterval(R.tick); rooms.delete(R.code); return; }
   if (R.host === p) R.host = R.players[0];
   if (!R.started) roomInfo(R);
@@ -142,6 +144,7 @@ app.post('/api/auth', wrap(async (req, res) => {
   const b = req.body || {}; res.json(await ACC.auth(b.mode === 'reg' ? 'reg' : 'login', b.name, b.pass));
 }));
 app.get('/api/me', wrap(async (req, res) => { const m = await ACC.me(bearer(req)); res.json(m ? { save: ACC.pub(m.acc), name: m.acc.disp } : { err: 'auth' }); }));
+app.get('/api/top', wrap(async (req, res) => res.json({ top: await ACC.top() })));
 app.get('/api/social', wrap(async (req, res) => res.json(await SOC.get(bearer(req)))));
 app.post('/api/friend', wrap(async (req, res) => { if (limited(req, 40)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await SOC.act(bearer(req), String(b.op), b.name)); }));
 app.post('/api/report', wrap(async (req, res) => { if (limited(req, 20)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await SOC.report(bearer(req), b.name, String(b.reason), b.text)); }));
@@ -245,7 +248,7 @@ function handle(ws, m) {
       else if (m.t === 'start' && R.host === ws.P) startRoom(R);
     } else {
       const S = R.sim, u = S.G().hero.find(x => x.pid === ws.P.id); if (!u || S.G().over) return;
-      if (m.t === 'in') { const c = v => Math.max(-1.5, Math.min(1.5, +v || 0)); u.inp = { x: c(m.x), y: c(m.y), a: m.a ? 1 : 0 }; }
+      if (m.t === 'in') { if (Math.abs(+m.x) > 0.2 || Math.abs(+m.y) > 0.2 || m.a) ws.P.act = Date.now(); const c = v => Math.max(-1.5, Math.min(1.5, +v || 0)); u.inp = { x: c(m.x), y: c(m.y), a: m.a ? 1 : 0 }; }
       else if (!u.dead && m.t === 'skill' && m.i >= 0 && m.i < 3) { var ax = +m.ax, ay = +m.ay, am = Math.hypot(ax, ay); S.castSkill(u, m.i | 0, am > 0.1 && isFinite(am) ? { x: ax / am, y: ay / am } : undefined); }
       else if (m.t === 'heal') S.castSpell(u);
       else if (m.t === 'item') S.useItem(u);

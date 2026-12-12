@@ -116,5 +116,13 @@ module.exports = function (cfg) {
     const a = await get(key); if (!a) return null;
     a.save.cry += gain; a.save.games++; if (win) a.save.wins++; a.save.rp = Math.max(0, (a.save.rp | 0) + (win ? 25 : -15)); addHist(a.save, gain, win, extra); a.last = Date.now(); await put(key, a); return pub(a);
   }
-  return { auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
+  async function penalty(key) { const a = await get(key); if (!a) return; a.save.rp = Math.max(0, (a.save.rp | 0) - 20); await put(key, a); }
+  let topC = { at: 0, v: [] };
+  async function top() {
+    if (Date.now() - topC.at < 60000) return topC.v;
+    const L = await list('', 1000);
+    topC = { at: Date.now(), v: L.filter(x => x.data && x.data.save && x.data.disp && (x.data.save.rp | 0) > 0).map(x => ({ n: x.data.disp, rp: x.data.save.rp | 0, w: x.data.save.wins | 0 })).sort((a, b) => b.rp - a.rp).slice(0, 20) };
+    return topC.v;
+  }
+  return { penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
 };
