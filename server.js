@@ -49,7 +49,7 @@ const mkSim = new Function('rand', 'store', SRC + `
     var u = G.u.map(function (o) {
       var d = { i: o.i, k: o.k, team: o.team, x: +o.x.toFixed(1), y: +o.y.toFixed(1), hp: Math.round(o.hp), mhp: o.mhp, r: o.r };
       if (o.hid) d.hid = 1; if (o.atkt > 0) d.a = 1; if (o.hit > 0) d.ht = 1; if (o.slow > 0) d.slow = 1;
-      if (o.k === 'h') Object.assign(d, { key: o.key, n: o.n, pn: o.pn, lvl: o.lvl, xp: Math.round(o.xp), buff: o.buff, dead: o.dead, rs: o.rs, kills: o.kills, deaths: o.deaths, gold: Math.floor(o.gold), cds: o.cds, hcd: o.hcd || 0, spell: o.spell, ps: o.pas, it: o.items, bossK: o.bossK || 0 });
+      if (o.k === 'h') Object.assign(d, { key: o.key, n: o.n, pn: o.pn, lvl: o.lvl, xp: Math.round(o.xp), buff: o.buff, dead: o.dead, rs: o.rs, kills: o.kills, deaths: o.deaths, gold: Math.floor(o.gold), cds: o.cds, hcd: o.hcd || 0, spell: o.spell, ps: o.pas, ac: o.act ? { k: o.act.k, cd: o.act.cd } : 0, it: o.items, bossK: o.bossK || 0 });
       else if (o.k === 'm') { if (o.lord) d.lord = 1; if (o.siege) d.sg = 1; }
       else if (o.k === 'tw') { d.cdt = o.cdt; d.cd = o.cd; }
       else if (o.k === 'n') d.c = { x: o.c.x, y: o.c.y, b: o.c.b, boss: o.c.boss, buf: o.c.buf };
@@ -58,7 +58,7 @@ const mkSim = new Function('rand', 'store', SRC + `
     var ev = EV; EV = [];
     return { t: 's', T: G.t, tk: G.tk, twk: G.twk, open: G.open, o: G.over, u: u, ev: ev };
   }
-  return { initRoom: initRoom, step: step, snap: snap, castSpell: castSpell, G: function () { return G; }, castSkill: castSkill, recall: recall, buy: buy, ITEMS: ITEMS, HEROES: HEROES };
+  return { initRoom: initRoom, step: step, snap: snap, castSpell: castSpell, useItem: useItem, G: function () { return G; }, castSkill: castSkill, recall: recall, buy: buy, ITEMS: ITEMS, HEROES: HEROES };
 `);
 const noStore = { get: (k, d) => d, set() {} }, rnd = n => Math.floor(Math.random() * n);
 const HERO_DEF = mkSim(rnd, noStore).HEROES, KEYS = Object.keys(HERO_DEF);
@@ -248,6 +248,7 @@ function handle(ws, m) {
       if (m.t === 'in') { const c = v => Math.max(-1.5, Math.min(1.5, +v || 0)); u.inp = { x: c(m.x), y: c(m.y), a: m.a ? 1 : 0 }; }
       else if (!u.dead && m.t === 'skill' && m.i >= 0 && m.i < 3) { var ax = +m.ax, ay = +m.ay, am = Math.hypot(ax, ay); S.castSkill(u, m.i | 0, am > 0.1 && isFinite(am) ? { x: ax / am, y: ay / am } : undefined); }
       else if (m.t === 'heal') S.castSpell(u);
+      else if (m.t === 'item') S.useItem(u);
       else if (!u.dead && m.t === 'recall') S.recall(u);
       else if (m.t === 'buy') { const it = S.ITEMS.find(x => x.id === m.id); if (it) S.buy(u, it); }
     }

@@ -1837,7 +1837,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     var LP = LPS.map(function (l) { return l.map(function (q) { return S2W(q[0], q[1]); }); });
     var BASEP = [S2W(62, 738), S2W(738, 62)];
     /* кусты: герой внутри невидим для врагов, пока они не подойдут близко или он сам не атакует */
-    var BUSH = [[200, 250], [330, 300], [250, 160], [600, 550], [470, 500], [550, 640], [250, 420], [550, 380]].map(function (q) { var w = S2W(q[0], q[1]); return { x: w.x, y: w.y, r: 40 }; });
+    var BUSH = [];
     function inBush(u) { for (var i = 0; i < BUSH.length; i++) if (Math.hypot(u.x - BUSH[i].x, u.y - BUSH[i].y) < BUSH[i].r) return true; return false; }
     function lanePt(i, f) {
       var P = LP[i], tot = 0, k; for (k = 1; k < P.length; k++) tot += Math.hypot(P[k].x - P[k - 1].x, P[k].y - P[k - 1].y);
@@ -1913,6 +1913,10 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       { id: 'wing', n: 'Крылья', cost: 450, d: '+скорость бега (сильнее)', f: function (u) { u.sp += 0.35; } },
       { id: 'heart', n: 'Сердце', cost: 700, d: '+300 здоровья, +10 урона', f: function (u) { u.mhp += 300; u.hp += 300; u.dmg += 10; } },
       { id: 'crown', n: 'Венец', cost: 650, d: '−20% перезарядки, +15% силы', f: function (u) { u.cdr = Math.min(0.45, u.cdr + 0.2); u.amp += 0.15; } },
+      { id: 'horn', n: 'Рог ветра', cost: 500, d: 'Актив: ускорение на 3 с (перезарядка 30 с)', f: function (u) { u.act = { k: 'speed', cd: 0, max: 1800 }; } },
+      { id: 'amulet', n: 'Амулет чистоты', cost: 450, d: 'Актив: снимает оглушение и замедление (25 с)', f: function (u) { u.act = { k: 'purify', cd: 0, max: 1500 }; } },
+      { id: 'locket', n: 'Кулон жизни', cost: 500, d: 'Актив: лечит 25% здоровья (35 с)', f: function (u) { u.act = { k: 'heal', cd: 0, max: 2100 }; } },
+      { id: 'aegis', n: 'Эгида', cost: 650, d: 'Актив: на 3 с получаете на 60% меньше урона (40 с)', f: function (u) { u.act = { k: 'shield', cd: 0, max: 2400 }; } },
       { id: 'ring', n: 'Кольцо', cost: 350, d: '−15% перезарядки умений', f: function (u) { u.cdr = Math.min(0.45, u.cdr + 0.15); } }
     ];
     var CAMPS = [[170, 350, 'red'], [350, 170, 'blue'], [270, 200], [630, 450, 'red'], [450, 630, 'blue'], [530, 600]].map(function (q) { var w = S2W(q[0], q[1]); return { x: w.x, y: w.y, b: 0, buf: q[2] || null }; });
@@ -1933,6 +1937,24 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function spawnCamp(c) {
       G.u.push({ k: 'n', team: 2, x: c.x, y: c.y, hx: c.x, hy: c.y, c: c, hp: c.b ? 1500 : c.buf ? 900 : 420, mhp: c.b ? 1500 : c.buf ? 900 : 420, r: c.b ? 16 : c.buf ? 12 : 10, dmg: c.b ? 32 : c.buf ? 24 : 14, rng: c.b ? 40 : 30, cd: 60, cdt: 0, sp: 1 });
     }
+    /* кусты вместо деревьев: зоны считаются один раз и одинаковы у сервера и клиента (симметрия поворотом на 180°) */
+    BUSH = (function () {
+      var camps = [[170, 350], [350, 170], [270, 200], [630, 450], [450, 630], [530, 600], [190, 190], [610, 610]], bases = [[62, 738], [738, 62]], out = [], dense = [];
+      LPS.forEach(function (pts) { for (var k = 1; k < pts.length; k++) { var n = Math.ceil(Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]) / 10); for (var m = 0; m <= n; m++) dense.push([pts[k - 1][0] + (pts[k][0] - pts[k - 1][0]) * m / n, pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * m / n]); } });
+      function ok(x, y) {
+        if (x < 50 || y < 50 || x > 750 || y > 750 || Math.abs(x - y) / 1.414 < 70) return false;
+        for (var a = 0; a < 2; a++) if (Math.hypot(x - bases[a][0], y - bases[a][1]) < 130) return false;
+        for (a = 0; a < camps.length; a++) if (Math.hypot(x - camps[a][0], y - camps[a][1]) < 62) return false;
+        for (a = 0; a < dense.length; a++) if (Math.hypot(x - dense[a][0], y - dense[a][1]) < 58) return false;
+        for (a = 0; a < out.length; a++) if (Math.hypot(x - out[a][0], y - out[a][1]) < 74) return false;
+        return true;
+      }
+      for (var gy = 60; gy <= 740; gy += 30) for (var gx = 60; gx <= 740; gx += 30) {
+        var mx = 800 - gx, my = 800 - gy;
+        if (ok(gx, gy) && ok(mx, my) && Math.hypot(gx - mx, gy - my) >= 74) { out.push([gx, gy]); out.push([mx, my]); }
+      }
+      return out.map(function (q) { var w = S2W(q[0], q[1]); return { x: w.x, y: w.y, r: 34 }; });
+    })();
     var BOSSP = { turtle: { x: S2W(610, 610).x, y: S2W(610, 610).y, hp: 2600, dmg: 46, rng: 46, r: 17, at: 3600, rs: 10800, n: 'Черепаха' }, lord: { x: S2W(190, 190).x, y: S2W(190, 190).y, hp: 6500, dmg: 95, rng: 50, r: 22, at: 28800, rs: 18000, n: 'Лорд' } };
     function spawnBoss(k) {
       var B = BOSSP[k], c = { x: B.x, y: B.y, b: 1, boss: k };
@@ -1977,7 +1999,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         });
       });
     }
-    function spd(u) { return u.sp * (u.buff > 0 ? 1.3 : 1) * (u.slow > 0 ? 0.5 : 1); }
+    function spd(u) { return u.sp * (u.buff > 0 ? 1.3 : 1) * (u.hs > 0 ? 1.35 : 1) * (u.slow > 0 ? 0.5 : 1); }
     function dmgOf(u) { return u.dmg * (u.buff > 0 ? 1.5 : 1); }
     function goTo(u, x, y, sp) { var dx = x - u.x, dy = y - u.y, m = Math.hypot(dx, dy); if (m > sp) { u.x += dx / m * sp; u.y += dy / m * sp; } else { u.x = x; u.y = y; } }
     /* как в MOBA: внутреннюю башню нельзя бить, пока жива внешняя на той же линии; базу — пока не пала вся линия */
@@ -2022,6 +2044,11 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       }
       u.hcd = SPELLS[k].cd; return true;
     }
+    function useItem(u) {
+      var a = u && u.act; if (!a || u.dead || a.cd > 0) return false;
+      if (a.k === 'speed') u.hs = 180; else if (a.k === 'purify') { u.stn = 0; u.slow = 0; } else if (a.k === 'heal') u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.25); else u.sh = 180;
+      fx({ k: 'ring', x: u.x, y: u.y, r: 28, life: 16, c: a.k === 'shield' ? '#ffd34d' : a.k === 'heal' ? '#2e9e6b' : '#ffffff' }); a.cd = a.max; return true;
+    }
     function recall(u) { if (!u || u.dead || u.rc > 0) return false; u.rc = 480; u.rx = u.x; u.ry = u.y; u.rhp = u.hp; return true; }
     function feed(t) { G.feed.push({ t: t, life: 320 }); if (G.feed.length > 4) G.feed.shift(); }
     function giveXp(h, x) {
@@ -2065,6 +2092,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       if (b.gone || b.dead) return;
       if (shielded(b)) return;
       if (b.pas === 'armor') amt *= 0.85;
+      if (b.sh > 0) amt *= 0.4;
       if (b.pas === 'thorns' && a.k !== 'tw' && a.k !== 'base' && a.hp > 1 && D(a, b) < 90) a.hp = Math.max(1, a.hp - amt * 0.12);
       var dealt = Math.min(amt, b.hp); b.hp -= amt; b.hit = 4; if (b.k !== 'm' || Math.random() < .5) fx({ k: 'spark', x: b.x, y: b.y, life: 6 });
       if (b.k === 'n' && a.k === 'h' && dealt > 0) a.hp = Math.min(a.mhp, a.hp + dealt);
@@ -2197,7 +2225,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       if (u.k === 'h') {
         for (var i = 0; i < 3; i++) if (u.cds[i] > 0) u.cds[i]--;
         if (u.buff > 0) u.buff--; if (u.slow > 0) u.slow--;
-        if (u.rev > 0) u.rev--; if (u.hcd > 0) u.hcd--;
+        if (u.rev > 0) u.rev--; if (u.hcd > 0) u.hcd--; if (u.hs > 0) u.hs--; if (u.sh > 0) u.sh--; if (u.act && u.act.cd > 0) u.act.cd--;
         if (u.pas === 'aura' && !u.dead && G.t % 60 === 0) G.hero.forEach(function (h) { if (h.team === u.team && !h.dead && D(h, u) < 160) h.hp = Math.min(h.mhp, h.hp + h.mhp * 0.006 * 2); });
         if (u.bufT > 0 && --u.bufT === 0) dropBuf(u);
         if (u.rc > 0) {
@@ -2317,17 +2345,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       BUSH.forEach(function (q, qi) {
         var bx0 = WH - q.y, by0 = q.x, k2;
         ell(b, bx0, by0 + 6, 46, 24, 'rgba(10,60,25,.35)');
-        for (k2 = 0; k2 < 9; k2++) { var an = k2 * 0.7 + qi, rr = k2 < 3 ? 6 : 24; var gx3 = bx0 + Math.cos(an) * rr, gy3 = by0 + Math.sin(an) * rr * .7; ell(b, gx3, gy3 + 3, 17, 10, 'rgba(10,60,25,.4)'); ell(b, gx3, gy3, 16, 11, k2 % 2 ? '#2f8a45' : '#3fa356'); ell(b, gx3 - 3, gy3 - 3, 9, 6, '#58bd6c'); }
+        for (k2 = 0; k2 < 11; k2++) { var an = k2 * 0.62 + qi, rr = k2 < 4 ? 8 : 25; var gx3 = bx0 + Math.cos(an) * rr, gy3 = by0 + Math.sin(an) * rr * .7; ell(b, gx3, gy3 + 3, 17, 10, 'rgba(10,60,25,.4)'); ell(b, gx3, gy3, 16, 11, k2 % 2 ? '#2f8a45' : '#3fa356'); ell(b, gx3 - 3, gy3 - 3, 9, 6, '#58bd6c'); }
       });
-      /* деревья */
-      var ts = [], tries = 0;
-      while (ts.length < 150 && tries++ < 3000) {
-        var tx = 14 + rnd() * (LW - 28), ty = 14 + rnd() * (LH - 28);
-        if (!jungle(tx, ty, 54, 46)) continue;
-        var ok = true; ts.forEach(function (q) { if (Math.hypot(tx - q.x, (ty - q.y) * 1.4) < 26) ok = false; });
-        if (ok) ts.push({ x: tx, y: ty, s: .8 + rnd() * .35 });
-      }
-      ts.sort(function (p, q) { return p.y - q.y; }).forEach(function (q) { tree(b, q.x, q.y, q.s); });
       return c;
     }
 
@@ -2679,6 +2698,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         b.textContent = lock ? 'Ур.' + REQ[i] : cd > 0 ? String(Math.ceil(cd / 60)) : P.sk[i].nm;
         b.style.opacity = lock || cd > 0 ? '.45' : '1';
       });
+      var ac = G.P.act; btns.item.style.display = ac ? '' : 'none'; if (ac) { btns.item.textContent = ac.cd > 0 ? String(Math.ceil(ac.cd / 60)) : ({ speed: 'Рывок', purify: 'Чистка', heal: 'Кулон', shield: 'Эгида' }[ac.k] || 'Предмет'); btns.item.style.opacity = ac.cd > 0 ? '.45' : '1'; }
       var hc = G.P.hcd || 0; btns.heal.textContent = hc > 0 ? String(Math.ceil(hc / 60)) : (SPELLS[G.P.spell] || SPELLS.heal).n;
       btns.heal.style.opacity = hc > 0 ? '.45' : '1';
     }
@@ -2873,6 +2893,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         b.addEventListener('pointerup', function () { if (!st) return; var a = G && G.aim && G.aim.on ? { x: G.aim.x, y: G.aim.y } : null; st = null; if (G) G.aim = null; b.style.transform = ''; doSkill(i, a); });
         b.addEventListener('pointercancel', function () { st = null; b.style.transform = ''; if (G) G.aim = null; });
       });
+      var itemB = rb('Предмет', 'right:176px;bottom:124px;font-size:10px', 44, 'Предмет', 'rgba(110,80,20,.85)', '#ffd98a'); itemB.style.display = 'none';
+      itemB.addEventListener('pointerdown', function (e) { e.preventDefault(); if (G && !G.paused && !G.over) { if (G.net) netSend({ t: 'item' }); else useItem(G.P); } });
       var pingB = rb('📍', 'right:106px;top:58px', 42, 'Сигнал'); pingB.addEventListener('pointerdown', function (e) { e.preventDefault(); pingMenu(); });
       var recB = rb('Возврат', 'right:176px;bottom:72px;font-size:10px', 44, 'Возврат', 'rgba(20,110,140,.82)', '#8fe6ff');
       recB.addEventListener('pointerdown', function (e) { e.preventDefault(); if (G && !G.paused && !G.over) { if (G.net) netSend({ t: 'recall' }); else recall(G.P); } });
@@ -2888,8 +2910,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         NET.ovEl = chatOv; NET.logEl = null; setTimeout(chatPaint, 0);
       }
       ov = h('div', { style: 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.62);padding:12px;box-sizing:border-box;z-index:5' });
-      btns = { sk: [s1, s2, s3], heal: heal };
-      box = h('div', { style: boxStyle(cw) }, cv, joy, atk, s1, s2, s3, heal, recB, pingB, shopB, pauseB, chatB, chatOv, ov);
+      btns = { sk: [s1, s2, s3], heal: heal, item: itemB };
+      box = h('div', { style: boxStyle(cw) }, cv, joy, atk, s1, s2, s3, heal, recB, itemB, pingB, shopB, pauseB, chatB, chatOv, ov);
       el.replaceChildren(box);
       G.live = true; if (!net) { draw(); updBtns(); }
     }
@@ -2957,7 +2979,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         var pa = o.pa, ph = o.pht;
         Object.assign(o, d); o.items = d.it || o.items || [];
         o.x = fl ? WW - x : x; o.y = fl ? WH - y : y;
-        if (d.a && !pa) o.atkt = 10; o.pa = d.a; if (d.ht && !ph) o.hit = 4; o.pht = d.ht; o.slow = d.slow ? 1 : 0; o.hid = d.hid ? 1 : 0; o.siege = d.sg ? 1 : 0; o.pas = d.ps || ''; o.gone = false;
+        if (d.a && !pa) o.atkt = 10; o.pa = d.a; if (d.ht && !ph) o.hit = 4; o.pht = d.ht; o.slow = d.slow ? 1 : 0; o.hid = d.hid ? 1 : 0; o.siege = d.sg ? 1 : 0; o.pas = d.ps || ''; o.act = d.ac || null; o.gone = false;
         list.push(o); if (d.k === 'h') heroes.push(o);
       });
       G.u = list; G.hero = heroes; G.t = S.T; G.tk = S.tk; G.twk = S.twk; G.open = S.open; G.over = S.o;
