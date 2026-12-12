@@ -86,7 +86,7 @@ function roomInfo(R) {
   R.players.forEach(p => send(p.ws, { t: 'room', code: R.code, you: p.id, players: R.players.map(q => ({ id: q.id, name: q.name, hero: q.hero, team: q.team, host: q === R.host })) }));
 }
 function addPlayer(R, ws, m) {
-  const A = m._acc, own = A.acc.save.own.filter(k => KEYS.includes(k));
+  const A = m._acc, own = ['tarn'].concat(A.acc.save.own.filter(k => k !== 'tarn' && KEYS.includes(k)));
   const p = { id: ++PID, ws, key: A.key, bl: (A.acc.soc && A.acc.soc.bl) || [], mute: A.acc.muteUntil || 0, lastChat: 0, own, name: A.acc.disp, hero: own.includes(m.hero) ? m.hero : own[0] || KEYS[0], team: humans(R, 0) <= humans(R, 1) ? 0 : 1 };
   R.players.push(p); ws.P = p; ws.R = R; if (!R.host) R.host = p; return p;
 }
