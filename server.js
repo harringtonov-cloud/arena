@@ -187,7 +187,7 @@ function handle(ws, m) {
     } else {
       const S = R.sim, u = S.G().hero.find(x => x.pid === ws.P.id); if (!u || S.G().over) return;
       if (m.t === 'in') { const c = v => Math.max(-1.5, Math.min(1.5, +v || 0)); u.inp = { x: c(m.x), y: c(m.y), a: m.a ? 1 : 0 }; }
-      else if (!u.dead && m.t === 'skill' && m.i >= 0 && m.i < 3) S.castSkill(u, m.i | 0);
+      else if (!u.dead && m.t === 'skill' && m.i >= 0 && m.i < 3) { var ax = +m.ax, ay = +m.ay, am = Math.hypot(ax, ay); S.castSkill(u, m.i | 0, am > 0.1 && isFinite(am) ? { x: ax / am, y: ay / am } : undefined); }
       else if (m.t === 'heal') S.healU(u);
       else if (m.t === 'buy') { const it = S.ITEMS.find(x => x.id === m.id); if (it) S.buy(u, it); }
     }
