@@ -2072,7 +2072,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       return true;
     }
     function buy(u, it) {
-      if (u.gold < it.cost || u.items.length >= 6) return false;
+      if (u.gold < it.cost) return false;
       u.gold -= it.cost; u.items.push(it.id); it.f(u); return true;
     }
     function minion(u) {
@@ -2631,10 +2631,10 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function renderShop() {
       var P = G.P;
       showOv(h('div', { class: 'card', style: 'width:100%;max-width:440px;max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:6px' },
-        h('b', {}, 'Лавка. Золото: ' + Math.floor(P.gold) + '. Предметов: ' + P.items.length + ' из 6'),
+        h('b', {}, 'Лавка. Золото: ' + Math.floor(P.gold) + '. Куплено предметов: ' + P.items.length),
         h('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:6px' }, ITEMS.map(function (it) {
           return h('div', { class: 'row' }, h('span', {}, h('b', {}, it.n), h('br'), h('small', { style: 'color:var(--os-sub)' }, it.d)),
-            h('button', { class: 'btn', style: 'height:36px;padding:0 14px;opacity:' + (P.gold >= it.cost && P.items.length < 6 ? 1 : 0.45), onclick: function () { if (G.net) { netSend({ t: 'buy', id: it.id }); setTimeout(renderShop, 300); } else { buy(P, it); renderShop(); } } }, String(it.cost)));
+            h('button', { class: 'btn', style: 'height:36px;padding:0 14px;opacity:' + (P.gold >= it.cost ? 1 : 0.45), onclick: function () { if (G.net) { netSend({ t: 'buy', id: it.id }); setTimeout(renderShop, 300); } else { buy(P, it); renderShop(); } } }, String(it.cost)));
         })),
         h('button', { class: 'btn primary', onclick: closeOv }, 'Закрыть')));
     }
