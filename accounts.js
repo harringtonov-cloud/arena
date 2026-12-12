@@ -68,7 +68,7 @@ module.exports = function (cfg) {
       return body.slice(0, i);
     } catch (e) { return null; }
   }
-  const pub = a => ({ cry: a.save.cry, own: ['tarn'].concat((a.save.own || []).filter(k => k !== 'tarn' && cfg.priceOf(k) != null)), games: a.save.games, wins: a.save.wins, hist: Array.isArray(a.save.hist) ? a.save.hist : [] });
+  const pub = a => ({ cry: a.save.cry, own: ['tarn'].concat((a.save.own || []).filter(k => k !== 'tarn' && cfg.priceOf(k) != null)), games: a.save.games, wins: a.save.wins, rp: Math.max(0, a.save.rp | 0), hist: Array.isArray(a.save.hist) ? a.save.hist : [] });
 
   async function auth(mode, name, pass) {
     const key = keyOf(name);
@@ -114,7 +114,7 @@ module.exports = function (cfg) {
   /* онлайн-бой: награду считает сервер */
   async function grant(key, gain, win, extra) {
     const a = await get(key); if (!a) return null;
-    a.save.cry += gain; a.save.games++; if (win) a.save.wins++; addHist(a.save, gain, win, extra); a.last = Date.now(); await put(key, a); return pub(a);
+    a.save.cry += gain; a.save.games++; if (win) a.save.wins++; a.save.rp = Math.max(0, (a.save.rp | 0) + (win ? 25 : -15)); addHist(a.save, gain, win, extra); a.last = Date.now(); await put(key, a); return pub(a);
   }
   return { auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
 };

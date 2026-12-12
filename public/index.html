@@ -3060,14 +3060,15 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
           h('div', { class: 'row' }, inp, h('button', { class: 'btn', onclick: function () { go({ t: 'join', code: inp.value.toUpperCase().trim() }); } }, 'Войти по коду')),
           h('button', { class: 'btn', onclick: function () { pickView(); } }, 'Назад'))));
     }
+    function rankOf(p) { var T = [[0, 'Воин'], [100, 'Элита'], [250, 'Мастер'], [450, 'Грандмастер'], [700, 'Эпик'], [1000, 'Легенда']], r = T[0][1]; T.forEach(function (t) { if (p >= t[0]) r = t[1]; }); return r; }
     function profileView() {
-      var g = SV.games || 0, w = SV.wins || 0, own = Object.keys(HEROES).filter(function (k) { return SV.own.indexOf(k) > -1 || HEROES[k].price === 0; });
+      var g = SV.games || 0, w = SV.wins || 0, rk = rankOf(SV.rp || 0), own = Object.keys(HEROES).filter(function (k) { return SV.own.indexOf(k) > -1 || HEROES[k].price === 0; });
       var rows = (SV.hist || []).slice().reverse().map(function (x) {
         var hn = HEROES[x.hero] ? HEROES[x.hero].n : '—', dt = new Date(x.at);
         return h('div', { class: 'card', style: 'display:flex;justify-content:space-between;gap:8px;margin-bottom:6px;color:' + (x.win ? '#4cd68a' : '#ff8a80') }, h('b', {}, x.win ? 'Победа' : 'Поражение'), h('span', { style: 'color:var(--os-sub)' }, hn + ' · ' + x.k + '/' + x.d + (x.on ? ' · онлайн' : '')), h('span', {}, '+' + x.gain + ' 💎'));
       });
       el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Профиль' + (AUTH && AUTH.name ? ': ' + AUTH.name : '')),
-        h('div', { class: 'card stack' }, h('div', {}, '💎 Кристаллы: ' + SV.cry), h('div', {}, 'Боёв: ' + g + ' · Побед: ' + w + ' · Процент побед: ' + (g ? Math.round(w * 100 / g) : 0) + '%'), h('div', {}, 'Героев: ' + own.length + ' из ' + Object.keys(HEROES).length)),
+        h('div', { class: 'card stack' }, h('div', {}, '🏆 Ранг: ' + rk + ' · ' + (SV.rp || 0) + ' очков'), h('div', {}, '💎 Кристаллы: ' + SV.cry), h('div', {}, 'Боёв: ' + g + ' · Побед: ' + w + ' · Процент побед: ' + (g ? Math.round(w * 100 / g) : 0) + '%'), h('div', {}, 'Героев: ' + own.length + ' из ' + Object.keys(HEROES).length)),
         h('b', {}, 'Последние бои'), AUTH ? (rows.length ? rows : h('p', { class: 'note-p' }, 'Пока нет боёв.')) : h('p', { class: 'note-p' }, 'История боёв сохраняется для вошедших в аккаунт.'),
         h('button', { class: 'btn', style: 'margin-top:8px', onclick: function () { pickView(); } }, 'Назад')));
     }
@@ -3078,7 +3079,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
           R.players.filter(function (p) { return p.team === tm; }).map(function (p) { return h('div', {}, (p.host ? '★ ' : '') + p.name + ' — ' + HEROES[p.hero].n + (p.id === R.you ? ' (вы)' : ''), p.id === R.you ? null : h('button', { class: 'btn', style: 'height:26px;padding:0 8px;margin-left:8px;font-size:12px', onclick: function () { reportView(p.name); } }, '⚠')); }),
           h('button', { class: 'btn', onclick: function () { netSend({ t: 'team', team: tm }); } }, 'Сюда'));
       }
-      el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Комната ' + R.code), h('p', { class: 'note-p' }, R.startIn !== undefined ? 'Ищем игроков: ' + R.players.length + ' из 6. Старт через ' + R.startIn + ' с, пустые места займут боты.' : 'Скажите код друзьям. Пустые места займут боты.'),
+      el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Комната ' + R.code), h('p', { class: 'note-p' }, 'Ранг: ' + rankOf(SV.rp || 0) + '. Побеждайте онлайн: +25, поражение −15. Герои в команде не повторяются.'), h('p', { class: 'note-p' }, R.startIn !== undefined ? 'Ищем игроков: ' + R.players.length + ' из 6. Старт через ' + R.startIn + ' с, пустые места займут боты.' : 'Скажите код друзьям. Пустые места займут боты.'),
         col(0), col(1), h('b', {}, 'Ваш герой (только купленные):'),
         h('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin:6px 0' }, SV.own.map(function (k) { return h('button', { class: 'btn' + (me.hero === k ? ' primary' : ''), style: 'height:36px;padding:0 12px', onclick: function () { netSend({ t: 'hero', hero: k }); } }, HEROES[k].n); })),
         me.host ? h('button', { class: 'btn primary', onclick: function () { netSend({ t: 'start' }); } }, 'Начать бой') : h('div', { style: 'color:var(--os-sub)' }, 'Ждём, пока хозяин начнёт…'),

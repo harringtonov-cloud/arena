@@ -240,7 +240,7 @@ function handle(ws, m) {
       const u = R.sim.G().hero.find(x => x.pid === p.id); if (!u || u.dead || !['atk', 'ret', 'help', 'omw'].includes(m.k)) return;
       p.lastPing = now; R.players.forEach(q => { if (q.team === p.team) send(q.ws, { t: 'ping', n: p.name, k: m.k, x: u.x, y: u.y }); });
     } else if (!R.started) {
-      if (m.t === 'hero' && ws.P.own.includes(m.hero)) { ws.P.hero = m.hero; roomInfo(R); }
+      if (m.t === 'hero' && ws.P.own.includes(m.hero)) { if (!R.players.some(q => q !== ws.P && q.team === ws.P.team && q.hero === m.hero)) { ws.P.hero = m.hero; roomInfo(R); } }
       else if (m.t === 'team' && (m.team === 0 || m.team === 1) && humans(R, m.team) < 3) { ws.P.team = m.team; roomInfo(R); }
       else if (m.t === 'start' && R.host === ws.P) startRoom(R);
     } else {
