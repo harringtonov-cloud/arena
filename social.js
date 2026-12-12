@@ -65,6 +65,7 @@ module.exports = function (ACC, onlineOf) {
     if (!REASONS[reason]) return { err: 'Выберите причину' };
     const now = Date.now(), mine = (reps.get(m.key) || []).filter(x => now - x < 3600000);
     if (mine.length >= MAX_REP_HOUR) return { err: 'Слишком много жалоб, попробуйте позже' };
+    const rk = m.key + '>' + t; if (now - (reps.get(rk) || 0) < 600000) return { err: 'Вы уже жаловались на этого игрока' }; reps.set(rk, now);
     mine.push(now); reps.set(m.key, mine);
     const body = String(text || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 300);
     await ACC.put('rep/' + now + '-' + crypto.randomBytes(3).toString('hex'), { from: m.acc.disp, target: other.disp, reason, text: body, at: now, status: 'open' });

@@ -145,7 +145,7 @@ app.post('/api/auth', wrap(async (req, res) => {
 }));
 app.get('/api/me', wrap(async (req, res) => { const m = await ACC.me(bearer(req)); res.json(m ? { save: ACC.pub(m.acc), name: m.acc.disp } : { err: 'auth' }); }));
 app.get('/api/top', wrap(async (req, res) => res.json({ top: await ACC.top() })));
-app.get('/api/social', wrap(async (req, res) => res.json(await SOC.get(bearer(req)))));
+app.get('/api/social', wrap(async (req, res) => limited(req, 40) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await SOC.get(bearer(req)))));
 app.post('/api/friend', wrap(async (req, res) => { if (limited(req, 40)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await SOC.act(bearer(req), String(b.op), b.name)); }));
 app.post('/api/report', wrap(async (req, res) => { if (limited(req, 20)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await SOC.report(bearer(req), b.name, String(b.reason), b.text)); }));
 app.post('/api/buy', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.buy(bearer(req), String((req.body || {}).hero))); }));
@@ -196,7 +196,7 @@ function load(){try{sessionStorage.setItem('ak',K.value)}catch(e){}fetch('/api/a
 document.getElementById('go').onclick=load;if(K.value)load();
 </script>`));
 app.post('/api/reward', wrap(async (req, res) => { if (limited(req, 30)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await ACC.reward(bearer(req), b.gain, !!b.win, { hero: b.hero, k: b.k, d: b.d })); }));
-const server = http.createServer(app), wss = new WebSocketServer({ server, path: '/ws' });
+const server = http.createServer(app), wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
 wss.on('connection', ws => {
   ws.alive = true; ws.on('pong', () => { ws.alive = true; });
   let rc = 0, rt = Date.now();

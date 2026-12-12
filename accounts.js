@@ -75,7 +75,7 @@ module.exports = function (cfg) {
   async function auth(mode, name, pass) {
     const key = keyOf(name);
     if (key.length < 3) return { err: 'Имя: от 3 до 14 символов' };
-    if (String(pass || '').length < 4) return { err: 'Пароль: минимум 4 символа' };
+    if (String(pass || '').length < 6) return { err: 'Пароль: минимум 6 символов' };
     if (String(pass).length > 64) return { err: 'Пароль слишком длинный' };
     if (mode === 'reg') {
       const salt = crypto.randomBytes(16).toString('hex');
