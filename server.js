@@ -176,9 +176,31 @@ app.post('/api/admin/act', wrap(async (req, res) => {
   }
   res.json({ err: 'Неизвестное действие' });
 }));
+app.get('/api/admin/stats', wrap(async (req, res) => {
+  if (limited(req, 30)) return res.status(429).json({ err: 'Слишком часто' });
+  if (!adminOk(req)) return res.status(403).json({ err: 'Неверный ключ' });
+  let pl = 0, ro = 0, live = 0; rooms.forEach(R => { ro++; if (R.started) live++; pl += R.players.length; });
+  const all = (await ACC.list('', 1000)).filter(x => x.data && x.data.save && x.data.disp);
+  res.json({ accounts: all.length, rooms: ro, live, online: pl, games: all.reduce((a, x) => a + (x.data.save.games | 0), 0) });
+}));
+app.post('/api/admin/player', wrap(async (req, res) => {
+  if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' });
+  if (!adminOk(req)) return res.status(403).json({ err: 'Неверный ключ' });
+  const b = req.body || {}, k = ACC.keyOf(b.name), a = k.length >= 3 ? await ACC.get(k) : null;
+  if (!a || !a.save) return res.json({ err: 'Игрок не найден' });
+  const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.floor(+v || 0)));
+  if (b.op === 'cry') a.save.cry = Math.max(0, (a.save.cry | 0) + num(b.v, -100000, 100000));
+  else if (b.op === 'rp') a.save.rp = num(b.v, 0, 5000);
+  else if (b.op === 'mute') a.muteUntil = Date.now() + num(b.v, 1, 43200) * 60000;
+  else if (b.op === 'unmute') a.muteUntil = 0;
+  else if (b.op) return res.json({ err: 'Неизвестное действие' });
+  if (b.op) { await ACC.put(k, a); rooms.forEach(R => R.players.forEach(p => { if (p.key === k) p.mute = a.muteUntil || 0; })); }
+  res.json({ p: { name: a.disp, cry: a.save.cry | 0, rp: a.save.rp | 0, games: a.save.games | 0, wins: a.save.wins | 0, own: (a.save.own || []).length, muted: !!(a.muteUntil > Date.now()) } });
+}));
 app.get('/admin', (req, res) => res.type('html').send(`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Жалобы Арены</title>
 <style>body{font:15px system-ui;background:#111820;color:#eee;margin:0;padding:12px}input,button{font:inherit;padding:10px;border-radius:10px;border:1px solid #456;background:#1c2733;color:#fff}button{cursor:pointer}.c{background:#1c2733;border-radius:12px;padding:12px;margin:10px 0}.d{opacity:.5}small{color:#9ab}</style>
-<h2>Жалобы Арены</h2><input id=k type=password placeholder="Ключ" style="width:60%"> <button id=go>Показать</button><div id=o></div>
+<h2>Админ Арены</h2><input id=k type=password placeholder="Ключ" style="width:60%"> <button id=go>Показать</button>
+<div class=c id=st></div><div class=c><b>Игрок</b><br><input id=pn placeholder="Имя" style="width:50%"> <button id=pf>Найти</button><div id=pi></div></div><h3>Жалобы</h3><div id=o></div>
 <script>
 var K=document.getElementById('k'),O=document.getElementById('o');try{K.value=sessionStorage.getItem('ak')||''}catch(e){}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
@@ -193,7 +215,11 @@ function load(){try{sessionStorage.setItem('ak',K.value)}catch(e){}fetch('/api/a
    var b2=document.createElement('button');b2.textContent='Закрыть';b2.onclick=function(){act(r.id,'resolve')};e.appendChild(b2)}
   if(r.muted){var b3=document.createElement('button');b3.textContent='Снять мут';b3.onclick=function(){act(r.id,'unmute')};e.appendChild(b3)}
   O.appendChild(e)})})}
-document.getElementById('go').onclick=load;if(K.value)load();
+function pcall(op,v){fetch('/api/admin/player',{method:'POST',headers:{'Content-Type':'application/json','x-admin-key':K.value},body:JSON.stringify({name:document.getElementById('pn').value,op:op,v:v})}).then(function(r){return r.json()}).then(function(d){var I=document.getElementById('pi');if(d.err){I.textContent=d.err;return}var p=d.p;I.innerHTML='<p><b>'+esc(p.name)+'</b> '+(p.muted?'🔇':'')+'<br>💎 '+p.cry+' · очки '+p.rp+' · боёв '+p.games+' · побед '+p.wins+' · героев '+(p.own+1)+'</p>';
+ [['+500 💎',function(){pcall('cry',500)}],['−500 💎',function(){pcall('cry',-500)}],['Очки…',function(){var v=prompt('Новые очки (0-5000)');if(v!==null)pcall('rp',v)}],['Мут 24 ч',function(){pcall('mute',1440)}],['Снять мут',function(){pcall('unmute')}]].forEach(function(x){var b=document.createElement('button');b.textContent=x[0];b.onclick=x[1];I.appendChild(b);I.appendChild(document.createTextNode(' '))})})}
+function stats(){fetch('/api/admin/stats',{headers:{'x-admin-key':K.value}}).then(function(r){return r.json()}).then(function(d){document.getElementById('st').innerHTML=d.err?'':'Аккаунтов: <b>'+d.accounts+'</b> · онлайн: <b>'+d.online+'</b> · комнат: <b>'+d.rooms+'</b> (в бою '+d.live+') · боёв всего: <b>'+d.games+'</b>'})}
+document.getElementById('pf').onclick=function(){pcall()};
+document.getElementById('go').onclick=function(){load();stats()};if(K.value){load();stats()}
 </script>`));
 app.post('/api/reward', wrap(async (req, res) => { if (limited(req, 30)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await ACC.reward(bearer(req), b.gain, !!b.win, { hero: b.hero, k: b.k, d: b.d })); }));
 const server = http.createServer(app), wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
