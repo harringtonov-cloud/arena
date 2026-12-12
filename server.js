@@ -81,7 +81,7 @@ const humans = (R, t) => R.players.filter(p => p.team === t).length;
 let PID = 0;
 
 function roomInfo(R) {
-  R.players.forEach(p => send(p.ws, { t: 'room', code: R.code, you: p.id, players: R.players.map(q => ({ id: q.id, name: q.name, hero: q.hero, team: q.team, host: q === R.host })), startIn: R.pub ? Math.max(0, Math.ceil((R.startAt - Date.now()) / 1000)) : undefined }));
+  R.players.forEach(p => send(p.ws, { t: 'room', ban: R.ban || [null, null], code: R.code, you: p.id, players: R.players.map(q => ({ id: q.id, name: q.name, hero: q.hero, team: q.team, host: q === R.host })), startIn: R.pub ? Math.max(0, Math.ceil((R.startAt - Date.now()) / 1000)) : undefined }));
 }
 function addPlayer(R, ws, m) {
   const A = m._acc, own = ['tarn'].concat(A.acc.save.own.filter(k => k !== 'tarn' && KEYS.includes(k)));
@@ -94,7 +94,7 @@ function startRoom(R) {
   for (let t = 0; t < 2; t++) {
     R.players.filter(p => p.team === t).slice(0, 3).forEach(p => slots.push({ team: t, key: p.hero, pid: p.id, name: p.name, spell: p.spell }));
     while (slots.filter(s => s.team === t).length < 3) {
-      const free = KEYS.filter(k => !used.has(k)), k = free[rnd(free.length)]; used.add(k); slots.push({ team: t, key: k });
+      const free = KEYS.filter(k => !used.has(k) && !(R.ban && (R.ban[0] === k || R.ban[1] === k))), k = free[rnd(free.length)]; used.add(k); slots.push({ team: t, key: k });
     }
   }
   const S = R.sim = mkSim(rnd, noStore); S.initRoom(slots);
@@ -245,7 +245,12 @@ function handle(ws, m) {
       const u = R.sim.G().hero.find(x => x.pid === p.id); if (!u || u.dead || !['atk', 'ret', 'help', 'omw'].includes(m.k)) return;
       p.lastPing = now; R.players.forEach(q => { if (q.team === p.team) send(q.ws, { t: 'ping', n: p.name, k: m.k, x: u.x, y: u.y }); });
     } else if (!R.started) {
-      if (m.t === 'hero' && ws.P.own.includes(m.hero)) { if (!R.players.some(q => q !== ws.P && q.team === ws.P.team && q.hero === m.hero)) { ws.P.hero = m.hero; roomInfo(R); } }
+      if (m.t === 'ban' && (m.hero === null || KEYS.includes(m.hero))) {
+        R.ban = R.ban || [null, null]; const t = ws.P.team; R.ban[t] = m.hero || null;
+        R.players.forEach(q => { if (q.team !== t && q.hero === R.ban[t]) q.hero = q.own.find(k => k !== R.ban[t] && !R.players.some(z => z !== q && z.team === q.team && z.hero === k)) || 'tarn'; });
+        roomInfo(R);
+      }
+      else if (m.t === 'hero' && ws.P.own.includes(m.hero)) { if (R.ban && R.ban[1 - ws.P.team] === m.hero) return; if (!R.players.some(q => q !== ws.P && q.team === ws.P.team && q.hero === m.hero)) { ws.P.hero = m.hero; roomInfo(R); } }
       else if (m.t === 'team' && (m.team === 0 || m.team === 1) && humans(R, m.team) < 3) { ws.P.team = m.team; roomInfo(R); }
       else if (m.t === 'start' && R.host === ws.P) startRoom(R);
     } else {

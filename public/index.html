@@ -3098,7 +3098,10 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
           h('button', { class: 'btn', onclick: function () { netSend({ t: 'team', team: tm }); } }, 'Сюда'));
       }
       el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Комната ' + R.code), h('p', { class: 'note-p' }, 'Ранг: ' + rankOf(SV.rp || 0) + '. Побеждайте онлайн: +25, поражение −15. Герои в команде не повторяются.'), h('p', { class: 'note-p' }, R.startIn !== undefined ? 'Ищем игроков: ' + R.players.length + ' из 6. Старт через ' + R.startIn + ' с, пустые места займут боты.' : 'Скажите код друзьям. Пустые места займут боты.'),
-        col(0), col(1), h('b', {}, 'Ваш герой (только купленные):'),
+        col(0), col(1), h('b', {}, 'Бан героя врага (1 на команду):'),
+        h('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin:6px 0' }, [h('button', { class: 'btn' + (!(R.ban || [])[me.team] ? ' primary' : ''), style: 'height:32px;padding:0 10px', onclick: function () { netSend({ t: 'ban', hero: null }); } }, 'нет')].concat(Object.keys(HEROES).map(function (k) { return h('button', { class: 'btn' + ((R.ban || [])[me.team] === k ? ' primary' : ''), style: 'height:32px;padding:0 10px', onclick: function () { netSend({ t: 'ban', hero: k }); } }, HEROES[k].n); }))),
+        (R.ban && (R.ban[0] || R.ban[1])) ? h('div', { style: 'color:#ff8a80' }, 'Забанены: ' + [R.ban[0], R.ban[1]].filter(Boolean).map(function (k) { return HEROES[k].n; }).join(', ')) : null,
+        h('b', {}, 'Ваш герой (только купленные):'),
         h('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin:6px 0' }, SV.own.map(function (k) { return h('button', { class: 'btn' + (me.hero === k ? ' primary' : ''), style: 'height:36px;padding:0 12px', onclick: function () { netSend({ t: 'hero', hero: k }); } }, HEROES[k].n); })),
         me.host ? h('button', { class: 'btn primary', onclick: function () { netSend({ t: 'start' }); } }, 'Начать бой') : h('div', { style: 'color:var(--os-sub)' }, 'Ждём, пока хозяин начнёт…'),
         chatBox(),
