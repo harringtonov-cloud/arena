@@ -1920,7 +1920,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function mkHero(team, key, lane) {
       var C = HEROES[key];
       var sp0 = spawnAt(team, lane);
-      return { k: 'h', team: team, key: key, n: C.n, sk: C.sk, lane: lane, wp: team ? LP[lane].length - 2 : 1, x: sp0.x, y: sp0.y, hp: C.hp, mhp: C.hp, r: 12, dmg: C.dmg, rng: C.rng, cd: C.cd, cdt: 0, sp: C.sp, lvl: 1, xp: 0, gold: 300, amp: 0, vamp: 0, cdr: 0, cds: [0, 0, 0], buff: 0, slow: 0, dead: false, rs: 0, kills: 0, deaths: 0, items: [], fv: { x: 0, y: team ? 1 : -1 } };
+      return { k: 'h', team: team, key: key, n: C.n, sk: C.sk, lane: lane, spell: 'heal', hcd: 0, wp: team ? LP[lane].length - 2 : 1, x: sp0.x, y: sp0.y, hp: C.hp, mhp: C.hp, r: 12, dmg: C.dmg, rng: C.rng, cd: C.cd, cdt: 0, sp: C.sp, lvl: 1, xp: 0, gold: 300, amp: 0, vamp: 0, cdr: 0, cds: [0, 0, 0], buff: 0, slow: 0, dead: false, rs: 0, kills: 0, deaths: 0, items: [], fv: { x: 0, y: team ? 1 : -1 } };
     }
     function spawnCamp(c) {
       G.u.push({ k: 'n', team: 2, x: c.x, y: c.y, hx: c.x, hy: c.y, c: c, hp: c.b ? 1500 : c.buf ? 900 : 420, mhp: c.b ? 1500 : c.buf ? 900 : 420, r: c.b ? 16 : c.buf ? 12 : 10, dmg: c.b ? 32 : c.buf ? 24 : 14, rng: c.b ? 40 : 30, cd: 60, cdt: 0, sp: 1 });
@@ -1945,7 +1945,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     }
     function init(key) {
       var ks = Object.keys(HEROES);
-      G = { u: [], t: 0, fx: [], tx: [], feed: [], over: 0, paused: false, live: false, hcd: 0, tk: [0, 0], twk: [0, 0], resp: [], open: [false, false], endShown: false };
+      G = { u: [], t: 0, fx: [], tx: [], feed: [], over: 0, paused: false, live: false, hcd: 0, tk: [0, 0], twk: [0, 0], resp: [], open: [false, false], endShown: false, pings: [] };
       function tw(team, lane, f, ord) { var tp = lanePt(lane, f); G.u.push({ k: 'tw', ord: ord, team: team, lane: lane, x: tp.x, y: tp.y, hp: 900, mhp: 900, r: 15, dmg: 32, rng: 92, cd: 70, cdt: 0 }); }
       LANES.forEach(function (lx) { tw(0, lx, .38, 0); tw(0, lx, .26, 1); tw(0, lx, .15, 2); tw(1, lx, .62, 0); tw(1, lx, .74, 1); tw(1, lx, .85, 2); });
       G.u.push({ k: 'base', team: 0, x: BASEP[0].x, y: BASEP[0].y, hp: 2200, mhp: 2200, r: 26 });
@@ -1999,6 +1999,19 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       u.bufT = 5400; feed(u.n + ': ' + (k === 'red' ? 'красный бафф' : 'синий бафф'));
     }
     /* возврат на базу */
+    var SPELLS = { heal: { n: 'Лечение', cd: 1800 }, flash: { n: 'Вспышка', cd: 3000 }, purify: { n: 'Очищение', cd: 2400 }, smite: { n: 'Кара', cd: 2100 } };
+    function castSpell(u) {
+      if (!u || u.dead || u.hcd > 0) return false;
+      var k = SPELLS[u.spell] ? u.spell : 'heal';
+      if (k === 'heal') { u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.25); fx({ k: 'ring', x: u.x, y: u.y, r: 30, life: 18, c: '#2e9e6b' }); }
+      else if (k === 'flash') { var f = u.fv || { x: 0, y: 1 }; fx({ k: 'ring', x: u.x, y: u.y, r: 26, life: 14, c: '#ffe066' }); u.x = Math.max(12, Math.min(WW - 12, u.x + f.x * 110)); u.y = Math.max(12, Math.min(WH - 12, u.y + f.y * 110)); u.wp = undefined; fx({ k: 'ring', x: u.x, y: u.y, r: 26, life: 14, c: '#ffe066' }); }
+      else if (k === 'purify') { u.stn = 0; u.slow = 0; u.buff = 180; fx({ k: 'ring', x: u.x, y: u.y, r: 34, life: 18, c: '#ffffff' }); }
+      else {
+        var tg = null, bd = 1e9; G.u.forEach(function (o) { if (o.k === 'n' && !o.gone && !o.dead) { var d = D(u, o); if (d <= 100 + o.r && d < bd) { bd = d; tg = o; } } });
+        if (!tg) return false; fx({ k: 'ring', x: tg.x, y: tg.y, r: 30, life: 16, c: '#ff9a3c' }); hitAmt(u, tg, 500);
+      }
+      u.hcd = SPELLS[k].cd; return true;
+    }
     function recall(u) { if (!u || u.dead || u.rc > 0) return false; u.rc = 480; u.rx = u.x; u.ry = u.y; u.rhp = u.hp; return true; }
     function feed(t) { G.feed.push({ t: t, life: 320 }); if (G.feed.length > 4) G.feed.shift(); }
     function giveXp(h, x) {
@@ -2164,7 +2177,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       if (u.k === 'h') {
         for (var i = 0; i < 3; i++) if (u.cds[i] > 0) u.cds[i]--;
         if (u.buff > 0) u.buff--; if (u.slow > 0) u.slow--;
-        if (u.rev > 0) u.rev--;
+        if (u.rev > 0) u.rev--; if (u.hcd > 0) u.hcd--;
         if (u.bufT > 0 && --u.bufT === 0) dropBuf(u);
         if (u.rc > 0) {
           if (u.dead || Math.hypot(u.x - u.rx, u.y - u.ry) > 1.5 || u.hp < u.rhp - 0.01 || u.stn > 0) u.rc = 0;
@@ -2188,7 +2201,6 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       G.open = [laneDown(0), laneDown(1)];
       if (G.t % 60 === 0) G.hero.forEach(function (h) { h.gold += 2; });
       if (G.t % 600 === 30) spawnWave();
-      if (G.hcd > 0) G.hcd--;
       if (G.t === BOSSP.turtle.at) spawnBoss('turtle'); if (G.t === BOSSP.lord.at) spawnBoss('lord');
       G.resp = G.resp.filter(function (r) { if (G.t >= r.t) { if (r.boss) spawnBoss(r.boss); else spawnCamp(r.c); return false; } return true; });
       G.hero.forEach(function (u) { u.hid = !u.dead && inBush(u) && !(u.rev > 0) && !G.u.some(function (o) { return o.team !== u.team && o.team < 2 && !o.gone && !o.dead && o.k !== 'base' && D(o, u) < 70; }); });
@@ -2591,6 +2603,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         else if (u.k === 'n') g.fillRect(ux - 1.5, uy - 1.5, 3, 3);
         else { var q = u.k === 'base' ? 7 : 4; g.fillRect(ux - q / 2, uy - q / 2, q, q); }
       });
+      (G.pings || []).forEach(function (q) { g.strokeStyle = PINGC[q.k]; g.lineWidth = 2; g.beginPath(); g.arc(mx + (WH - q.y) * k, my + q.x * k, 5 + (q.life % 30) / 6, 0, 7); g.stroke(); });
       g.strokeStyle = '#fff'; g.lineWidth = 1; g.strokeRect(mx + cam.x * k, my + cam.y * k, cam.w * k, cam.h * k); g.restore();
       g.beginPath(); g.arc(mx + mw / 2, my + mh / 2, mw / 2, 0, 7); g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 2; g.stroke();
       var py = my + mh + 8;
@@ -2620,6 +2633,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       g.save(); g.scale(z, z); g.translate(-cam.x, -cam.y);
       g.drawImage(BG, 0, 0, LW, LH);
       drawFxGround();
+      G.pings = (G.pings || []).filter(function (q) { return --q.life > 0; });
+      G.pings.forEach(function (q) { var sx2 = WH - q.y, sy2 = q.x, ph2 = (300 - q.life) % 40 / 40; g.save(); g.translate(sx2, sy2); g.strokeStyle = PINGC[q.k]; g.lineWidth = 3; g.globalAlpha = Math.min(1, q.life / 60); g.beginPath(); g.arc(0, 0, 10 + ph2 * 22, 0, 7); g.stroke(); g.fillStyle = PINGC[q.k]; g.beginPath(); g.moveTo(0, -4); g.lineTo(-8, -20); g.lineTo(8, -20); g.closePath(); g.fill(); g.restore(); });
       if (G.aim && G.aim.on && !P.dead && P.sk[G.aim.i]) {
         var A = G.aim, sk = P.sk[A.i], ln = sk.t === 'shot' ? sk.range : sk.t === 'dash' ? sk.len : 90;
         g.save(); g.translate(WH - P.y, P.x + 8);
@@ -2643,8 +2658,15 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         b.textContent = lock ? 'Ур.' + REQ[i] : cd > 0 ? String(Math.ceil(cd / 60)) : P.sk[i].nm;
         b.style.opacity = lock || cd > 0 ? '.45' : '1';
       });
-      btns.heal.textContent = G.hcd > 0 ? String(Math.ceil(G.hcd / 60)) : 'Лечение';
-      btns.heal.style.opacity = G.hcd > 0 ? '.45' : '1';
+      var hc = G.P.hcd || 0; btns.heal.textContent = hc > 0 ? String(Math.ceil(hc / 60)) : (SPELLS[G.P.spell] || SPELLS.heal).n;
+      btns.heal.style.opacity = hc > 0 ? '.45' : '1';
+    }
+    var PINGT = { atk: 'Атакуем!', ret: 'Отступаем!', help: 'Нужна помощь!', omw: 'Иду к вам!' }, PINGC = { atk: '#ff5a5a', ret: '#ffd34d', help: '#ff9a3c', omw: '#5ad2ff' };
+    function addPing(x, y, k, n) { if (!G || !PINGT[k]) return; G.pings = (G.pings || []).slice(-5); G.pings.push({ x: x, y: y, k: k, life: 300 }); feed((n || '') + ': ' + PINGT[k]); }
+    function pingMenu() {
+      showOv(h('div', { class: 'card stack', style: 'width:100%;max-width:260px;text-align:center' }, h('b', {}, 'Сигнал команде'),
+        Object.keys(PINGT).map(function (k) { return h('button', { class: 'btn', style: 'border-color:' + PINGC[k], onclick: function () { closeOv(); if (!G || G.over || G.P.dead) return; if (G.net) netSend({ t: 'ping', k: k }); else addPing(G.P.x, G.P.y, k, G.P.n); } }, PINGT[k]); }),
+        h('button', { class: 'btn', onclick: closeOv }, 'Закрыть')));
     }
     function showOv(node) { ov.replaceChildren(node); ov.style.display = 'flex'; }
     function closeOv() { ov.style.display = 'none'; if (G) G.paused = false; }
@@ -2680,7 +2702,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         h('button', { class: 'btn primary', onclick: closeOv }, 'Продолжить'),
         h('button', { class: 'btn', onclick: function () { pickView(); } }, 'Выйти из матча')));
     }
-    function doHeal() { if (G && !G.over && !G.P.dead && G.hcd <= 0) { var P = G.P; P.hp = Math.min(P.mhp, P.hp + P.mhp * 0.25); G.hcd = 1800; fx({ k: 'ring', x: P.x, y: P.y, r: 30, life: 18, c: '#2e9e6b' }); } }
+    function doHeal() { if (G && !G.over && !G.P.dead) { if (G.net) netSend({ t: 'heal' }); else castSpell(G.P); } }
 
     function toLand(dx, dy) { return (rot || window.matchMedia('(orientation:portrait)').matches) ? { x: dy, y: -dx } : { x: dx, y: dy }; }
     function jmove(e) {
@@ -2774,6 +2796,9 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         h('div', { class: 'card', style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px' }, h('b', {}, '💎 Кристаллы: ' + SV.cry), h('span', { style: 'color:var(--os-sub);font-size:13px' }, 'Героев: ' + Object.keys(HEROES).filter(function (k) { return SV.own.indexOf(k) > -1 || HEROES[k].price === 0; }).length + ' из ' + Object.keys(HEROES).length + ' · Побед: ' + SV.wins + '/' + SV.games)),
         h('p', { class: 'note-p', style: 'margin:0 0 12px' }, 'Бой 3 на 3 в горизонтальном режиме. Кристаллы дают за победу, убийства, башни и боссов. Откройте новых героев!'),
         pcCard(),
+        h('div', { class: 'card', style: 'margin-bottom:8px' }, h('div', { style: 'font-weight:600;margin-bottom:6px' }, 'Заклинание боя'),
+          h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, Object.keys(SPELLS).map(function (k) { var on = store.get('spell', 'heal') === k; return h('button', { class: on ? 'btn primary' : 'btn', style: 'height:36px;padding:0 12px', onclick: function () { store.set('spell', k); pickView(); } }, SPELLS[k].n); })),
+          h('div', { class: 'note-p', style: 'margin:6px 0 0' }, { heal: 'Лечит 25% здоровья.', flash: 'Короткий рывок вперёд, сквозь всё.', purify: 'Снимает оглушение и замедление, даёт скорость.', smite: 'Бьёт монстра рядом на 500 урона.' }[store.get('spell', 'heal')])),
         h('button', { class: 'btn', style: 'width:100%;margin-bottom:8px', onclick: function () { profileView(); } }, '📊 Профиль'),
         AUTH && NET.ok ? h('button', { class: 'btn', style: 'width:100%;margin-bottom:12px', onclick: function () { friendsView(''); } }, '👥 Друзья и жалобы') : null,
         h('div', { class: 'card stack', style: 'margin-bottom:12px' }, h('b', {}, 'Онлайн 3 на 3'),
@@ -2806,7 +2831,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       g = cv.getContext('2d');
       cv.addEventListener('pointerdown', function (e) { if (e.pointerType === 'mouse') atkHeld = true; });
       ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (n) { cv.addEventListener(n, function (e) { if (e.pointerType === 'mouse') atkHeld = false; }); });
-      if (net) netInit(); else { init(k); feed('Разрушайте башни: вражеская база справа'); if (SV.games < 3) { feed('Умения открываются на уровнях 1, 2 и 4'); feed('Лавка вверху справа: покупайте предметы за золото'); feed('Джойстик слева, Атака справа'); } }
+      if (net) netInit(); else { init(k); G.P.spell = store.get('spell', 'heal'); feed('Разрушайте башни: вражеская база справа'); if (SV.games < 3) { feed('Умения открываются на уровнях 1, 2 и 4'); feed('Лавка вверху справа: покупайте предметы за золото'); feed('Джойстик слева, Атака справа'); } }
       knob = h('div', { style: 'position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:rgba(255,255,255,.8);box-shadow:0 2px 6px rgba(0,0,0,.4);pointer-events:none' });
       joy = h('div', { 'aria-label': 'Джойстик', style: 'position:absolute;left:18px;bottom:16px;width:120px;height:120px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(18,24,34,.42);touch-action:none' }, knob);
       joy.addEventListener('pointerdown', function (e) { joyOn = true; try { joy.setPointerCapture(e.pointerId); } catch (x) {} jmove(e); });
@@ -2827,6 +2852,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         b.addEventListener('pointerup', function () { if (!st) return; var a = G && G.aim && G.aim.on ? { x: G.aim.x, y: G.aim.y } : null; st = null; if (G) G.aim = null; b.style.transform = ''; doSkill(i, a); });
         b.addEventListener('pointercancel', function () { st = null; b.style.transform = ''; if (G) G.aim = null; });
       });
+      var pingB = rb('📍', 'right:106px;top:58px', 42, 'Сигнал'); pingB.addEventListener('pointerdown', function (e) { e.preventDefault(); pingMenu(); });
       var recB = rb('Возврат', 'right:176px;bottom:72px;font-size:10px', 44, 'Возврат', 'rgba(20,110,140,.82)', '#8fe6ff');
       recB.addEventListener('pointerdown', function (e) { e.preventDefault(); if (G && !G.paused && !G.over) { if (G.net) netSend({ t: 'recall' }); else recall(G.P); } });
       var heal = rb('Лечение', 'right:176px;bottom:20px', 44, 'Лечение', 'rgba(30,120,80,.8)', '#8fe0b4');
@@ -2842,7 +2868,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       }
       ov = h('div', { style: 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.62);padding:12px;box-sizing:border-box;z-index:5' });
       btns = { sk: [s1, s2, s3], heal: heal };
-      box = h('div', { style: boxStyle(cw) }, cv, joy, atk, s1, s2, s3, heal, recB, shopB, pauseB, chatB, chatOv, ov);
+      box = h('div', { style: boxStyle(cw) }, cv, joy, atk, s1, s2, s3, heal, recB, pingB, shopB, pauseB, chatB, chatOv, ov);
       el.replaceChildren(box);
       G.live = true; if (!net) { draw(); updBtns(); }
     }
@@ -2872,6 +2898,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function netMsg(e) {
       var m; try { m = JSON.parse(e.data); } catch (x) { return; }
       if (m.t === 'reward') { setSave(m.save); }
+      else if (m.t === 'ping') { if (G) addPing(NET.flip ? WW - m.x : m.x, NET.flip ? WH - m.y : m.y, m.k, m.n); }
       else if (m.t === 'chat') { NET.chat.push(m); if (NET.chat.length > 40) NET.chat.shift(); chatPaint(); }
       else if (m.t === 'room') { NET.room = m; if (!G) lobbyView(); }
       else if (m.t === 'err') { if (m.auth) { logout(); return; } if (!G) { var q = el.querySelector('.nerr'); if (q) q.textContent = m.m; else onlineView(m.m); } }
@@ -2887,7 +2914,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       }
     }
     function netInit() {
-      G = { net: 1, u: [], t: 0, fx: [], tx: [], feed: [], over: 0, paused: false, live: false, hcd: 0, tk: [0, 0], twk: [0, 0], open: [false, false], endShown: false, hero: [], P: null };
+      G = { net: 1, u: [], t: 0, fx: [], tx: [], feed: [], over: 0, paused: false, live: false, hcd: 0, tk: [0, 0], twk: [0, 0], open: [false, false], endShown: false, hero: [], P: null, pings: [] };
       clearInterval(NET.inv);
       NET.inv = setInterval(function () {
         if (!G || !G.net || G.over) return;
@@ -2913,7 +2940,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         list.push(o); if (d.k === 'h') heroes.push(o);
       });
       G.u = list; G.hero = heroes; G.t = S.T; G.tk = S.tk; G.twk = S.twk; G.open = S.open; G.over = S.o;
-      G.P = NET.L[NET.me] || G.P; if (G.P) G.hcd = G.P.hcd || 0;
+      G.P = NET.L[NET.me] || G.P;
       for (var id in NET.L) if (!S.u.some(function (d) { return d.i == id; })) delete NET.L[id];
     }
     function netStep() {
@@ -2982,7 +3009,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       el.style.overflow = 'auto'; G = null; btns = null;
       var st = h('div', { class: 'nerr', style: 'color:var(--os-sub);min-height:20px;margin:8px 0' }, msg || '');
       var inp = h('input', { maxlength: '4', placeholder: 'КОД', style: 'text-transform:uppercase;text-align:center;font:700 22px var(--fu);width:110px;height:46px;border-radius:12px;border:1px solid var(--os-line);background:var(--os-card);color:inherit' });
-      function go(m) { m.token = AUTH && AUTH.token; m.hero = SV.own[0]; netConnect(function () { netSend(m); }, function (t) { st.textContent = t; }); }
+      function go(m) { m.token = AUTH && AUTH.token; m.hero = SV.own[0]; m.spell = store.get('spell', 'heal'); netConnect(function () { netSend(m); }, function (t) { st.textContent = t; }); }
       el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Онлайн 3 на 3'), st,
         h('div', { class: 'stack' },
           h('button', { class: 'btn primary', onclick: function () { go({ t: 'quick' }); } }, '⚡ Быстрый бой'),

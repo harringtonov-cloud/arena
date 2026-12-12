@@ -63,6 +63,12 @@ const until = async (f, ms = 5000) => { const t = Date.now(); while (!f()) { if 
   await until(() => q1.msgs.filter(m => m.t === 'room').pop().players.length === 2);
   assert.equal((await get('/api/me', A.token)).save.hist.length, 0, 'история боёв пока пуста');
   [q1, q2].forEach(w => w.close());
+  // бой в комнате: заклинание боя и сигнал команде
+  const bt = await sock(); bt.send(JSON.stringify({ t: 'create', token: A.token, spell: 'flash' })); await until(() => bt.msgs.some(m => m.t === 'room'));
+  bt.send(JSON.stringify({ t: 'start' })); await until(() => bt.msgs.some(m => m.t === 's'));
+  assert.ok(bt.msgs.filter(m => m.t === 's').pop().u.some(u => u.k === 'h' && u.spell === 'flash'), 'выбранное заклинание в бою');
+  bt.send(JSON.stringify({ t: 'heal' })); bt.send(JSON.stringify({ t: 'ping', k: 'atk' })); await until(() => bt.msgs.some(m => m.t === 'ping' && m.k === 'atk'));
+  bt.close();
   // панель жалоб
   assert.equal((await (await fetch(BASE + '/api/admin/reports?key=wrong')).json()).err, 'Неверный ключ');
   const rep = (await (await fetch(BASE + '/api/admin/reports?key=test-admin-key-123')).json()).reports;

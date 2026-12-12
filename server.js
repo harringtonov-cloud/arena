@@ -27,12 +27,11 @@ const mkSim = new Function('rand', 'store', SRC + `
     var cnt = [0, 0], LN = [LANES[1], LANES[0], LANES[2]];
     G.hero = slots.map(function (s) {
       var u = mkHero(s.team, s.key, LN[cnt[s.team]++]);
-      u.human = !!s.pid; u.pid = s.pid; u.pn = s.name || ''; u.inp = { x: 0, y: 0, a: 0 }; u.hcd = 0; return u;
+      u.human = !!s.pid; u.pid = s.pid; u.pn = s.name || ''; u.inp = { x: 0, y: 0, a: 0 }; u.hcd = 0; u.spell = SPELLS[s.spell] ? s.spell : 'heal'; return u;
     });
     G.u = G.u.concat(G.hero); G.P = null; G.live = true; assign();
   }
   function assign() { G.u.forEach(function (o) { if (!o.i) o.i = ++NID; }); }
-  function healU(u) { if (!u.dead && !(u.hcd > 0)) { u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.25); u.hcd = 1800; fx({ k: 'ring', x: u.x, y: u.y, r: 30, life: 18, c: '#2e9e6b' }); } }
   function step() {
     if (G.over) return;
     G.t++;
@@ -41,7 +40,6 @@ const mkSim = new Function('rand', 'store', SRC + `
     if (G.t % 600 === 30) spawnWave();
     if (G.t === BOSSP.turtle.at) spawnBoss('turtle'); if (G.t === BOSSP.lord.at) spawnBoss('lord');
     G.resp = G.resp.filter(function (r) { if (G.t >= r.t) { if (r.boss) spawnBoss(r.boss); else spawnCamp(r.c); return false; } return true; });
-    G.hero.forEach(function (h) { if (h.hcd > 0) h.hcd--; });
     G.u.forEach(function (o) { if (o.atkt > 0) o.atkt--; if (o.hit > 0) o.hit--; });
     G.u.slice().forEach(act);
     G.u = G.u.filter(function (o) { return !o.gone; });
@@ -51,7 +49,7 @@ const mkSim = new Function('rand', 'store', SRC + `
     var u = G.u.map(function (o) {
       var d = { i: o.i, k: o.k, team: o.team, x: +o.x.toFixed(1), y: +o.y.toFixed(1), hp: Math.round(o.hp), mhp: o.mhp, r: o.r };
       if (o.hid) d.hid = 1; if (o.atkt > 0) d.a = 1; if (o.hit > 0) d.ht = 1; if (o.slow > 0) d.slow = 1;
-      if (o.k === 'h') Object.assign(d, { key: o.key, n: o.n, pn: o.pn, lvl: o.lvl, xp: Math.round(o.xp), buff: o.buff, dead: o.dead, rs: o.rs, kills: o.kills, deaths: o.deaths, gold: Math.floor(o.gold), cds: o.cds, hcd: o.hcd || 0, it: o.items, bossK: o.bossK || 0 });
+      if (o.k === 'h') Object.assign(d, { key: o.key, n: o.n, pn: o.pn, lvl: o.lvl, xp: Math.round(o.xp), buff: o.buff, dead: o.dead, rs: o.rs, kills: o.kills, deaths: o.deaths, gold: Math.floor(o.gold), cds: o.cds, hcd: o.hcd || 0, spell: o.spell, it: o.items, bossK: o.bossK || 0 });
       else if (o.k === 'm') { if (o.lord) d.lord = 1; }
       else if (o.k === 'tw') { d.cdt = o.cdt; d.cd = o.cd; }
       else if (o.k === 'n') d.c = { x: o.c.x, y: o.c.y, b: o.c.b, boss: o.c.boss, buf: o.c.buf };
@@ -60,7 +58,7 @@ const mkSim = new Function('rand', 'store', SRC + `
     var ev = EV; EV = [];
     return { t: 's', T: G.t, tk: G.tk, twk: G.twk, open: G.open, o: G.over, u: u, ev: ev };
   }
-  return { initRoom: initRoom, step: step, snap: snap, healU: healU, G: function () { return G; }, castSkill: castSkill, recall: recall, buy: buy, ITEMS: ITEMS, HEROES: HEROES };
+  return { initRoom: initRoom, step: step, snap: snap, castSpell: castSpell, G: function () { return G; }, castSkill: castSkill, recall: recall, buy: buy, ITEMS: ITEMS, HEROES: HEROES };
 `);
 const noStore = { get: (k, d) => d, set() {} }, rnd = n => Math.floor(Math.random() * n);
 const HERO_DEF = mkSim(rnd, noStore).HEROES, KEYS = Object.keys(HERO_DEF);
@@ -87,14 +85,14 @@ function roomInfo(R) {
 }
 function addPlayer(R, ws, m) {
   const A = m._acc, own = ['tarn'].concat(A.acc.save.own.filter(k => k !== 'tarn' && KEYS.includes(k)));
-  const p = { id: ++PID, ws, key: A.key, bl: (A.acc.soc && A.acc.soc.bl) || [], mute: A.acc.muteUntil || 0, lastChat: 0, own, name: A.acc.disp, hero: own.includes(m.hero) ? m.hero : own[0] || KEYS[0], team: humans(R, 0) <= humans(R, 1) ? 0 : 1 };
+  const p = { id: ++PID, ws, key: A.key, bl: (A.acc.soc && A.acc.soc.bl) || [], mute: A.acc.muteUntil || 0, lastChat: 0, spell: ['heal', 'flash', 'purify', 'smite'].includes(m.spell) ? m.spell : 'heal', own, name: A.acc.disp, hero: own.includes(m.hero) ? m.hero : own[0] || KEYS[0], team: humans(R, 0) <= humans(R, 1) ? 0 : 1 };
   R.players.push(p); ws.P = p; ws.R = R; if (!R.host) R.host = p; return p;
 }
 function startRoom(R) {
   R.started = true; clearInterval(R.tick);
   const used = new Set(R.players.map(p => p.hero)), slots = [];
   for (let t = 0; t < 2; t++) {
-    R.players.filter(p => p.team === t).slice(0, 3).forEach(p => slots.push({ team: t, key: p.hero, pid: p.id, name: p.name }));
+    R.players.filter(p => p.team === t).slice(0, 3).forEach(p => slots.push({ team: t, key: p.hero, pid: p.id, name: p.name, spell: p.spell }));
     while (slots.filter(s => s.team === t).length < 3) {
       const free = KEYS.filter(k => !used.has(k)), k = free[rnd(free.length)]; used.add(k); slots.push({ team: t, key: k });
     }
@@ -237,6 +235,10 @@ function handle(ws, m) {
       if (p.mute > now) return send(ws, { t: 'chat', n: '', m: 'Вам запрещено писать в чат.', sys: 1 });
       p.lastChat = now;
       R.players.forEach(q => { if (q === p || !q.bl.includes(p.key)) send(q.ws, { t: 'chat', n: p.name, m: text, team: p.team, me: q === p ? 1 : 0 }); });
+    } else if (m.t === 'ping' && R.started) {
+      const p = ws.P, now = Date.now(); if (now - (p.lastPing || 0) < 1500) return;
+      const u = R.sim.G().hero.find(x => x.pid === p.id); if (!u || u.dead || !['atk', 'ret', 'help', 'omw'].includes(m.k)) return;
+      p.lastPing = now; R.players.forEach(q => { if (q.team === p.team) send(q.ws, { t: 'ping', n: p.name, k: m.k, x: u.x, y: u.y }); });
     } else if (!R.started) {
       if (m.t === 'hero' && ws.P.own.includes(m.hero)) { ws.P.hero = m.hero; roomInfo(R); }
       else if (m.t === 'team' && (m.team === 0 || m.team === 1) && humans(R, m.team) < 3) { ws.P.team = m.team; roomInfo(R); }
@@ -245,7 +247,7 @@ function handle(ws, m) {
       const S = R.sim, u = S.G().hero.find(x => x.pid === ws.P.id); if (!u || S.G().over) return;
       if (m.t === 'in') { const c = v => Math.max(-1.5, Math.min(1.5, +v || 0)); u.inp = { x: c(m.x), y: c(m.y), a: m.a ? 1 : 0 }; }
       else if (!u.dead && m.t === 'skill' && m.i >= 0 && m.i < 3) { var ax = +m.ax, ay = +m.ay, am = Math.hypot(ax, ay); S.castSkill(u, m.i | 0, am > 0.1 && isFinite(am) ? { x: ax / am, y: ay / am } : undefined); }
-      else if (m.t === 'heal') S.healU(u);
+      else if (m.t === 'heal') S.castSpell(u);
       else if (!u.dead && m.t === 'recall') S.recall(u);
       else if (m.t === 'buy') { const it = S.ITEMS.find(x => x.id === m.id); if (it) S.buy(u, it); }
     }
