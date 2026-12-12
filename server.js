@@ -50,7 +50,7 @@ const mkSim = new Function('rand', 'store', SRC + `
   function snap() {
     var u = G.u.map(function (o) {
       var d = { i: o.i, k: o.k, team: o.team, x: +o.x.toFixed(1), y: +o.y.toFixed(1), hp: Math.round(o.hp), mhp: o.mhp, r: o.r };
-      if (o.atkt > 0) d.a = 1; if (o.hit > 0) d.ht = 1; if (o.slow > 0) d.slow = 1;
+      if (o.hid) d.hid = 1; if (o.atkt > 0) d.a = 1; if (o.hit > 0) d.ht = 1; if (o.slow > 0) d.slow = 1;
       if (o.k === 'h') Object.assign(d, { key: o.key, n: o.n, pn: o.pn, lvl: o.lvl, xp: Math.round(o.xp), buff: o.buff, dead: o.dead, rs: o.rs, kills: o.kills, deaths: o.deaths, gold: Math.floor(o.gold), cds: o.cds, hcd: o.hcd || 0, it: o.items, bossK: o.bossK || 0 });
       else if (o.k === 'm') { if (o.lord) d.lord = 1; }
       else if (o.k === 'tw') { d.cdt = o.cdt; d.cd = o.cd; }
