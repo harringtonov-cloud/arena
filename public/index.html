@@ -1883,6 +1883,62 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     };
     Object.keys(HX).forEach(function (k) { if (PASS[k]) { HX[k].ps = PASS[k][0]; HX[k].pn = PASS[k][1]; HX[k].info += ' Пассивка «' + PASS[k][1] + '»: ' + PASS[k][2] + '.'; } });
     Object.keys(HX).forEach(function (k) { HEROES[k] = HX[k]; if (HEROES[k].pj === 0) HEROES[k].pj = 'orb'; });
+    /* ---- ещё 190 героев: по шесть категориям, имена и умения собираются по шаблонам (одинаково на клиенте и сервере) ---- */
+    (function () {
+      var NM = {
+        'Танк': 'Гром Брон Валдис Торгрим Ульфар Хаган Остин Грейв Бальдур Кремень Рогволд Свен Дольф Мирон Вальд Громир Тормунд Бран Гаррет Олаф Скальд Руфус Гастон Дорн Катон Магнус Орвин Тибор Урсул Фарамир Хельм Эрвин',
+        'Боец': 'Алрик Беорн Вигдис Гериот Далия Ейрик Жданна Ингвар Каспиан Лейф Мирела Нерис Огнеслав Радомир Рагна Сигурд Таллия Ульрика Фрейя Харальд Цезария Чеслав Шандор Эйнар Юстас Ярослава Аскольд Богдан Велизар Горислав Добрыня Златан',
+        'Ассасин': 'Акира Велиар Кайра Лисса Ноктис Оникс Рейвен Сейра Тиса Умбра Фантом Цирея Шейд Янтра Аспид Визар Гайст Желя Зарина Кассандра Леандр Мирра Нокс Ориан Равена Сэйдж Тагир Уна Фэй Хорнет Эшер Юрай',
+        'Маг': 'Аврора Азраиль Бельтайн Валерия Гелиос Дамиан Ильмар Калиста Лазарь Мирддин Небула Оберон Пандора Рамиэль Селена Таис Урания Феникс Хелена Цедрик Шаарин Эйра Юпитер Ясмина Агнеса Велес Зефир Ивлин Кронос Люмина Морвена Нарцисс',
+        'Стрелок': 'Артемис Бард Вега Гавриил Дариан Ермак Зоряна Ирвин Кармен Лютер Мелисса Никанор Ольвия Персиваль Ричард Сарма Тристан Улла Фелиция Хантер Цинна Эллис Юрген Ясна Алекс Брайн Виола Грета Деян Ева Жанна',
+        'Поддержка': 'Агата Бонифаций Вера Горан Диана Есения Живана Зоя Ирина Клара Любава Мила Нинель Оливия Паула Росана София Тамара Уляна Фаина Хлоя Цветана Чара Эмилия Юлиана Яна Амалия Беатрис Вилена Галина Дарина'
+      };
+      var TR = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' };
+      function slug(n) { var s = ''; n.toLowerCase().split('').forEach(function (c) { s += TR[c] || ''; }); return s.slice(0, 11); }
+      var EL = ['Бури', 'Пламени', 'Льда', 'Тени', 'Грома', 'Камня', 'Луны', 'Солнца', 'Яда', 'Ветра', 'Крови', 'Звёзд', 'Стали', 'Рассвета', 'Ночи', 'Гнева'];
+      var NOUN = { dash: ['Рывок', 'Бросок', 'Натиск', 'Прыжок', 'Выпад'], burst: ['Удар', 'Взрыв', 'Волна', 'Раскол', 'Круг'], shot: ['Стрела', 'Выстрел', 'Луч', 'Копьё', 'Болт'], heal: ['Исцеление', 'Дар', 'Зов', 'Милость'], ult: ['Гнев', 'Ярость', 'Кара', 'Буря', 'Суд'] };
+      var PSN = {
+        armor: ['Стойкость', 'Броня', 'Закалка', 'Крепость'], thorns: ['Шипы', 'Отражение', 'Колючий щит', 'Месть'], combo3: ['Боевой пыл', 'Серия', 'Натиск', 'Горячая рука'], vamp: ['Жажда крови', 'Кровь врага', 'Хищник', 'Живучесть'],
+        execute: ['Охотник', 'Добивание', 'Хладнокровие', 'Взгляд смерти'], crit: ['Меткость', 'Прицел', 'Точный глаз', 'Удача'], cdr: ['Поток магии', 'Сосредоточенность', 'Ясный ум', 'Мастерство'], shock: ['Разряд', 'Оглушающий удар', 'Искра', 'Ошеломление'], aura: ['Аура света', 'Тёплый свет', 'Забота', 'Благодать']
+      };
+      var PSD = { armor: 'получает на 15% меньше урона', thorns: 'возвращает врагам 12% полученного урона', combo3: 'каждая третья атака бьёт на 60% сильнее', vamp: 'вампиризм 10%', execute: 'на 25% больше урона по героям с малым здоровьем', crit: '18% шанс критического удара (двойной урон)', cdr: 'умения восстанавливаются на 10% быстрее', shock: 'каждая четвёртая атака оглушает цель', aura: 'союзники рядом медленно лечатся' };
+      var RD = {
+        'Танк': { st: [820, 26, 44, 36, 1.5], hat: ['helm', 'horn'], wp: ['shield', 'hammer', 'axe'], w: 1.3, ps: ['armor', 'thorns'], txt: 'Крепкий защитник.' },
+        'Боец': { st: [620, 33, 44, 32, 1.7], hat: ['band', 'horn', 'helm', 'cap'], wp: ['sword', 'axe'], w: 1.15, ps: ['combo3', 'vamp'], txt: 'Свирепый воин ближнего боя.' },
+        'Ассасин': { st: [450, 36, 44, 26, 2.0], hat: ['hood', 'band'], wp: ['dagger'], w: 1, ps: ['execute', 'crit'], txt: 'Быстрый убийца одиночных целей.' },
+        'Маг': { st: [355, 22, 97, 34, 1.7], hat: ['wiz', 'hood', 'crown'], wp: ['staff', 'orb'], w: 1, ps: ['cdr', 'shock'], txt: 'Мастер заклинаний.' },
+        'Стрелок': { st: [330, 29, 120, 25, 1.78], hat: ['cap', 'hood', 'band'], wp: ['bow', 'cbow'], w: 1, ps: ['crit'], txt: 'Дальний стрелок.' },
+        'Поддержка': { st: [420, 20, 90, 36, 1.7], hat: ['crown', 'band', 'wiz'], wp: ['wand', 'staff', 'orb'], w: 1, ps: ['aura', 'cdr'], txt: 'Помощник команды, лечит и сдерживает.' }
+      };
+      var SKIN = ['#f2d0b0', '#e8b890', '#d9a47a', '#c89870', '#b98560', '#e3b690', '#e8c4a0'], HAIR = ['#2a1410', '#6a3a1a', '#c9a04a', '#8a8a92', '#a83a2a', '#e8dcc0'];
+      function hex(hh, s, l) { hh /= 360; var a = s * Math.min(l, 1 - l); function f(n) { var k = (n + hh * 12) % 12, c = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); return ('0' + Math.round(c * 255).toString(16)).slice(-2); } return '#' + f(0) + f(8) + f(4); }
+      function mk(seed) { var s = (seed * 2654435761) % 4294967296 || 1; return function () { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; }; }
+      var used = {}, idx = 0;
+      Object.keys(HEROES).forEach(function (k) { used[k] = 1; });
+      Object.keys(ROLES0()).forEach(function (role) {
+        NM[role].split(' ').forEach(function (nm) {
+          idx++; var R = mk(idx * 7919), d = RD[role], pk = function (a) { return a[Math.floor(R() * a.length)]; }, j = function () { return 0.86 + R() * 0.28; };
+          var key = slug(nm), n = 0; while (used[key]) { key = slug(nm).slice(0, 10) + 'abcdefghij'.charAt(n++); } used[key] = 1;
+          function nm2(t) { return pk(NOUN[t]) + ' ' + pk(EL); }
+          function D(x) { return Math.round(x * j()); }
+          var sk;
+          if (role === 'Танк') sk = [St(Dh(nm2('dash'), D(70), 75, 42, 320), 40), B(nm2('burst'), D(100), 80, 480, 1), St(B(nm2('ult'), D(170), 125, 1500), 70)];
+          else if (role === 'Боец') sk = [Dh(nm2('dash'), D(100), 85, 46, 320), B(nm2('burst'), D(130), 85, 460, R() < 0.4 ? 1 : 0), R() < 0.5 ? Bf(pk(NOUN.ult) + ' ' + pk(EL), 1500) : B(nm2('ult'), D(280), 110, 1500)];
+          else if (role === 'Ассасин') sk = [Dh(nm2('dash'), D(130), 100, 40, 280), Dh('Тень ' + pk(EL), 0, 80, 0, 420), S(nm2('ult'), D(430), 150, 1500)];
+          else if (role === 'Маг') sk = [R() < 0.5 ? St(S(nm2('shot'), D(130), 165, 420), 45) : S(nm2('shot'), D(140), 170, 300), B(nm2('burst'), D(90), 95, 460, 1), B(nm2('ult'), D(290), 125, 1500)];
+          else if (role === 'Стрелок') sk = [S(nm2('shot'), D(120), 185, 300), Dh('Отскок', 0, 80, 0, 460), S(nm2('ult'), D(310), 270, 1500)];
+          else sk = [Hl(nm2('heal'), D(160), 120, 420), St(B(nm2('burst'), D(100), 85, 520), 50), Hl(nm2('ult'), D(420), 220, 1500)];
+          var st = d.st, hue = Math.floor(R() * 360), hat = pk(d.hat), wpn = pk(d.wp);
+          var v = { sk: pk(SKIN), b: hex(hue, 0.4, 0.32), a: hex((hue + 150) % 360, 0.6, 0.62), hat: hat, wp: wpn, w: d.w };
+          if (R() < 0.6 && hat !== 'helm') v.hair = pk(HAIR);
+          if (R() < 0.3) v.cape = 1;
+          var ps = pk(d.ps), pn = pk(PSN[ps]);
+          var C = HR(nm, role, d.txt + ' Пассивка «' + pn + '»: ' + PSD[ps] + '.', [Math.round(st[0] * (0.92 + R() * 0.16)), Math.round(st[1] * (0.92 + R() * 0.16)), st[2], st[3], Math.round(st[4] * (0.97 + R() * 0.06) * 100) / 100], v, sk, role === 'Стрелок' ? 'arrow' : role === 'Маг' && R() < 0.5 ? 'bolt' : 'orb', [600, 900, 1200, 1500, 1800, 2400][idx % 6]);
+          C.ps = ps; C.pn = pn; HEROES[key] = C;
+        });
+      });
+      function ROLES0() { return NM; }
+    })();
     var ROLES = { 'Танк': '#6b8cb8', 'Боец': '#c9743a', 'Ассасин': '#8a5ac8', 'Маг': '#4c7be0', 'Стрелок': '#3f9d6a', 'Поддержка': '#d0a83a' };
     var SV = { cry: 0, own: ['tarn'], games: 0, wins: 0 };
     var AUTH = store.get('arena-auth', null);
@@ -2829,6 +2885,20 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
           h('button', { class: 'btn', onclick: function () { go('reg'); } }, 'Создать аккаунт'),
           h('button', { class: 'btn', onclick: function () { pickView(); } }, 'Выйти'))));
     }
+    var HF = { role: '', q: '', n: 20 };
+    function heroList() {
+      var box = h('div', { class: 'stack' }), listEl = h('div', { class: 'stack' }), chipsEl = h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' });
+      var inp = h('input', { type: 'search', placeholder: 'Поиск героя по имени', value: HF.q, style: 'width:100%;height:40px;border-radius:10px;border:1px solid var(--os-line,#456);background:rgba(255,255,255,.06);color:inherit;padding:0 12px;font:inherit' });
+      function refresh() {
+        var q = HF.q.trim().toLowerCase(), ks = Object.keys(HEROES).filter(function (k) { return (!HF.role || HEROES[k].role === HF.role) && (!q || HEROES[k].n.toLowerCase().indexOf(q) > -1); });
+        ks.sort(function (a, b) { var oa = SV.own.indexOf(a) > -1 || HEROES[a].price === 0 ? 0 : 1, ob = SV.own.indexOf(b) > -1 || HEROES[b].price === 0 ? 0 : 1; return oa - ob || HEROES[a].n.localeCompare(HEROES[b].n); });
+        chipsEl.replaceChildren.apply(chipsEl, [''].concat(Object.keys(ROLES)).map(function (r) { return h('button', { class: 'btn' + (HF.role === r ? ' primary' : ''), style: 'height:32px;padding:0 10px', onclick: function () { HF.role = r; HF.n = 20; refresh(); } }, r || 'Все'); }));
+        var shown = ks.slice(0, HF.n);
+        listEl.replaceChildren.apply(listEl, shown.map(heroCard).concat([ks.length ? h('div', { class: 'note-p' }, 'Показано ' + shown.length + ' из ' + ks.length) : h('p', { class: 'note-p' }, 'Никого не найдено.'), ks.length > HF.n ? h('button', { class: 'btn', onclick: function () { HF.n += 20; refresh(); } }, 'Показать ещё') : null].filter(Boolean)));
+      }
+      inp.oninput = function () { HF.q = inp.value; HF.n = 20; refresh(); };
+      box.appendChild(inp); box.appendChild(chipsEl); box.appendChild(listEl); refresh(); return box;
+    }
     function pickView() {
       netLeave(); G = null; btns = null; jend(); atkHeld = false;
       el.style.overflow = 'auto';
@@ -2851,7 +2921,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         AUTH && NET.ok ? h('button', { class: 'btn', style: 'width:100%;margin-bottom:12px', onclick: function () { friendsView(''); } }, '👥 Друзья и жалобы') : null,
         h('div', { class: 'card stack', style: 'margin-bottom:12px' }, h('b', {}, 'Онлайн 3 на 3'),
           NET.ok ? h('button', { class: 'btn primary', onclick: function () { onlineView(); } }, 'Создать комнату / Войти по коду') : h('span', { style: 'color:var(--os-sub);font-size:13px' }, 'Онлайн работает только в версии на Render. Здесь — бой против ботов.')),
-        h('div', { class: 'stack' }, Object.keys(HEROES).map(heroCard))));
+        heroList()));
     }
 
     function boxStyle(cw) { return rot ? 'position:absolute;left:0;top:0;width:' + VW + 'px;height:' + VH + 'px;transform-origin:0 0;transform:translateX(' + cw + 'px) rotate(90deg);overflow:hidden;background:#000' : 'position:absolute;inset:0;overflow:hidden;background:#000'; }
@@ -3090,6 +3160,17 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         h('b', {}, 'Последние бои'), AUTH ? (rows.length ? rows : h('p', { class: 'note-p' }, 'Пока нет боёв.')) : h('p', { class: 'note-p' }, 'История боёв сохраняется для вошедших в аккаунт.'),
         h('button', { class: 'btn', style: 'margin-top:8px', onclick: function () { pickView(); } }, 'Назад')));
     }
+    function selBox(keys, cur, none, cb) {
+      var q = h('input', { type: 'search', placeholder: 'Поиск по имени', style: 'width:100%;height:36px;border-radius:10px;border:1px solid #456;background:rgba(255,255,255,.06);color:inherit;padding:0 10px;font:inherit;margin:4px 0' });
+      var sel = h('select', { style: 'width:100%;height:40px;border-radius:10px;background:#1c2733;color:#fff;border:1px solid #456;padding:0 8px;font:inherit' });
+      function fill() {
+        var t = q.value.trim().toLowerCase(), ks = keys.filter(function (k) { return !t || HEROES[k].n.toLowerCase().indexOf(t) > -1 || k === cur; }).sort(function (a, b) { return HEROES[a].role.localeCompare(HEROES[b].role) || HEROES[a].n.localeCompare(HEROES[b].n); });
+        var opts = none ? [h('option', { value: '' }, none)] : []; ks.forEach(function (k) { var o = h('option', { value: k }, HEROES[k].role + ' · ' + HEROES[k].n); if (k === cur) o.selected = true; opts.push(o); });
+        sel.replaceChildren.apply(sel, opts);
+      }
+      q.oninput = fill; sel.onchange = function () { cb(sel.value); }; fill();
+      return h('div', {}, q, sel);
+    }
     function lobbyView() {
       var R = NET.room, me = R.players.filter(function (p) { return p.id === R.you; })[0] || {};
       function col(tm) {
@@ -3099,10 +3180,10 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       }
       el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Комната ' + R.code), h('p', { class: 'note-p' }, 'Ранг: ' + rankOf(SV.rp || 0) + '. Побеждайте онлайн: +25, поражение −15. Герои в команде не повторяются.'), h('p', { class: 'note-p' }, R.startIn !== undefined ? 'Ищем игроков: ' + R.players.length + ' из 6. Старт через ' + R.startIn + ' с, пустые места займут боты.' : 'Скажите код друзьям. Пустые места займут боты.'),
         col(0), col(1), h('b', {}, 'Бан героя врага (1 на команду):'),
-        h('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin:6px 0' }, [h('button', { class: 'btn' + (!(R.ban || [])[me.team] ? ' primary' : ''), style: 'height:32px;padding:0 10px', onclick: function () { netSend({ t: 'ban', hero: null }); } }, 'нет')].concat(Object.keys(HEROES).map(function (k) { return h('button', { class: 'btn' + ((R.ban || [])[me.team] === k ? ' primary' : ''), style: 'height:32px;padding:0 10px', onclick: function () { netSend({ t: 'ban', hero: k }); } }, HEROES[k].n); }))),
+        selBox(Object.keys(HEROES), (R.ban || [])[me.team] || '', 'без бана', function (k) { netSend({ t: 'ban', hero: k || null }); }),
         (R.ban && (R.ban[0] || R.ban[1])) ? h('div', { style: 'color:#ff8a80' }, 'Забанены: ' + [R.ban[0], R.ban[1]].filter(Boolean).map(function (k) { return HEROES[k].n; }).join(', ')) : null,
         h('b', {}, 'Ваш герой (только купленные):'),
-        h('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin:6px 0' }, SV.own.map(function (k) { return h('button', { class: 'btn' + (me.hero === k ? ' primary' : ''), style: 'height:36px;padding:0 12px', onclick: function () { netSend({ t: 'hero', hero: k }); } }, HEROES[k].n); })),
+        selBox(SV.own.filter(function (k) { return HEROES[k]; }), me.hero, '', function (k) { if (k) netSend({ t: 'hero', hero: k }); }),
         me.host ? h('button', { class: 'btn primary', onclick: function () { netSend({ t: 'start' }); } }, 'Начать бой') : h('div', { style: 'color:var(--os-sub)' }, 'Ждём, пока хозяин начнёт…'),
         chatBox(),
         h('button', { class: 'btn', style: 'margin-top:8px', onclick: function () { onlineView(); } }, 'Выйти из комнаты')));
