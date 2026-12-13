@@ -86,7 +86,7 @@ function roomInfo(R) {
 }
 function addPlayer(R, ws, m) {
   const A = m._acc, own = ['tarn'].concat(A.acc.save.own.filter(k => k !== 'tarn' && KEYS.includes(k)));
-  const p = { id: ++PID, skin: A.acc.save && A.acc.save.skin >= 0 ? A.acc.save.skin | 0 : -1, emb: (A.acc.save && A.acc.save.emb) || null, tal: (A.acc.save && A.acc.save.tal) || null, ws, key: A.key, bl: (A.acc.soc && A.acc.soc.bl) || [], mute: A.acc.muteUntil || 0, lastChat: 0, spell: ['heal', 'flash', 'purify', 'smite'].includes(m.spell) ? m.spell : 'heal', own, name: A.acc.disp, hero: own.includes(m.hero) ? m.hero : own[0] || KEYS[0], team: humans(R, 0) <= humans(R, 1) ? 0 : 1 };
+  const p = { rp: (A.acc.save && A.acc.save.rp) | 0, id: ++PID, skin: A.acc.save && A.acc.save.skin >= 0 ? A.acc.save.skin | 0 : -1, emb: (A.acc.save && A.acc.save.emb) || null, tal: (A.acc.save && A.acc.save.tal) || null, ws, key: A.key, bl: (A.acc.soc && A.acc.soc.bl) || [], mute: A.acc.muteUntil || 0, lastChat: 0, spell: ['heal', 'flash', 'purify', 'smite'].includes(m.spell) ? m.spell : 'heal', own, name: A.acc.disp, hero: own.includes(m.hero) ? m.hero : own[0] || KEYS[0], team: humans(R, 0) <= humans(R, 1) ? 0 : 1 };
   R.players.push(p); ws.P = p; ws.R = R; if (!R.host) R.host = p; return p;
 }
 function startRoom(R) {
@@ -216,6 +216,7 @@ app.post('/api/pass', wrap(async (req, res) => { if (limited(req, 60)) return re
 app.get('/api/tourney', wrap(async (req, res) => limited(req, 30) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await ACC.tourney(bearer(req)))));
 app.post('/api/tourney', wrap(async (req, res) => limited(req, 20) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await ACC.tourneyClaim(bearer(req)))));
 app.get('/api/active', wrap(async (req, res) => { const m = await ACC.me(bearer(req)); if (!m) return res.json({}); for (const Q of rooms.values()) if (Q.started && Q.gone && Q.gone[m.key] && Q.sim && !Q.sim.G().over) return res.json({ code: Q.code }); res.json({}); }));
+app.post('/api/season', wrap(async (req, res) => limited(req, 20) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await ACC.seasonClaim(bearer(req)))));
 app.post('/api/buy', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.buy(bearer(req), String((req.body || {}).hero))); }));
 /* ---- панель жалоб: работает только если на сервере задан ADMIN_KEY ---- */
 const ADMIN_KEY = process.env.ADMIN_KEY || '';
@@ -316,7 +317,7 @@ function handle(ws, m) {
     let R = ws.R;
     if (m.t === 'create' && !R) { R = { code: newCode(), players: [], host: null, started: false, mode: modeOf(m.mode) }; rooms.set(R.code, R); addPlayer(R, ws, m); roomInfo(R); }
     else if (m.t === 'quick' && !R) {
-      const qm = modeOf(m.mode); let Q = [...rooms.values()].find(r => r.pub && !r.started && r.players.length < 6 && (r.mode || 'classic') === qm);
+      const qm = modeOf(m.mode); let Q = [...rooms.values()].find(r => r.pub && !r.started && r.players.length < 6 && (r.mode || 'classic') === qm && (qm !== 'rank' || Math.abs(r.players.reduce((a, q) => a + q.rp, 0) / r.players.length - ((m._acc.acc.save.rp) | 0)) <= 300));
       if (!Q) {
         Q = { code: newCode(), players: [], host: null, started: false, pub: true, mode: qm, startAt: Date.now() + 20000 }; rooms.set(Q.code, Q);
         Q.tick = setInterval(() => {

@@ -33,6 +33,7 @@ const until = async (f, ms = 5000) => { const t = Date.now(); while (!f()) { if 
   assert((await post('/api/pass', { lv: 1 }, A.token)).err, 'пропуск: уровень не достигнут');
   const tr = await (await fetch(BASE + '/api/tourney', { headers: { authorization: 'Bearer ' + A.token } })).json(); assert(Array.isArray(tr.top) && tr.prev && tr.prev.can === false, 'турнир');
   assert(Object.keys(await (await fetch(BASE + '/api/active', { headers: { authorization: 'Bearer ' + A.token } })).json()).length === 0, 'нет активного боя');
+  assert(A.save.sl === null, 'сезонной награды ещё нет');
   // кланы
   assert((await post('/api/clan', { op: 'create', name: 'Волки' }, A.token)).err, 'клан без кристаллов');
   await fetch(BASE + '/api/admin/player', { method: 'POST', headers: { 'content-type': 'application/json', 'x-admin-key': 'test-admin-key-123' }, body: JSON.stringify({ name: 'Анна', op: 'cry', v: 500 }) });

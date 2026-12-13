@@ -133,7 +133,7 @@ module.exports = function (cfg) {
     if (left.length) { hero = left[Math.floor(Math.random() * left.length)]; s.own.push(hero); } else s.cry += 300;
     await put(m.key, m.acc); return { save: pub(m.acc), hero: hero };
   }
-  const pub = a => ({ bp: (() => { const b = bproll(a.save); return { xp: b.xp, c: b.c, s: b.s }; })(), skins: a.save.skins || [], skin: a.save.skin == null ? -1 : a.save.skin, tal: a.save.tal || null, emb: a.save.emb || null, deals: dealKeys(), ev: evOf(a.save), cry: a.save.cry, own: ['tarn'].concat((a.save.own || []).filter(k => k !== 'tarn' && cfg.priceOf(k) != null)), games: a.save.games, wins: a.save.wins, rp: Math.max(0, a.save.rp | 0), hist: Array.isArray(a.save.hist) ? a.save.hist : [] });
+  const pub = a => ({ sl: a.save.sl && !a.save.sl.c && a.save.sl.t ? { s: a.save.sl.s, rw: a.save.sl.t * 300 } : null, bp: (() => { const b = bproll(a.save); return { xp: b.xp, c: b.c, s: b.s }; })(), skins: a.save.skins || [], skin: a.save.skin == null ? -1 : a.save.skin, tal: a.save.tal || null, emb: a.save.emb || null, deals: dealKeys(), ev: evOf(a.save), cry: a.save.cry, own: ['tarn'].concat((a.save.own || []).filter(k => k !== 'tarn' && cfg.priceOf(k) != null)), games: a.save.games, wins: a.save.wins, rp: Math.max(0, a.save.rp | 0), hist: Array.isArray(a.save.hist) ? a.save.hist : [] });
 
   async function auth(mode, name, pass) {
     const key = keyOf(name);
@@ -154,7 +154,18 @@ module.exports = function (cfg) {
     if (!crypto.timingSafeEqual(Buffer.from(h), Buffer.from(acc.hash))) return { err: 'Неверное имя или пароль' };
     return { token: sign(key), name: acc.disp, save: pub(acc) };
   }
-  async function me(tok) { const k = verify(tok); if (!k) return null; const a = await get(k); return a && !a.banned ? { key: k, acc: a } : null; }
+  const TIERS = [0, 100, 250, 450, 700, 1000];
+  const tierOf = rp => { let t = 0; TIERS.forEach((v, i) => { if (rp >= v) t = i; }); return t; };
+  /* сезон — календарный месяц: в начале нового очки сгорают наполовину, за достигнутый ранг выдаётся награда */
+  function seasonRoll(s) {
+    const m = dayOf().slice(0, 7); if (!s.sea) { s.sea = m; return; }
+    if (s.sea !== m) { s.sl = { s: s.sea, t: tierOf(s.rp | 0), c: 0 }; s.rp = Math.floor((s.rp | 0) / 2); s.sea = m; }
+  }
+  async function me(tok) { const k = verify(tok); if (!k) return null; const a = await get(k); if (a && a.save) seasonRoll(a.save); return a && !a.banned ? { key: k, acc: a } : null; }
+  async function seasonClaim(tok) {
+    const m = await me(tok); if (!m) return { err: 'auth' }; const l = m.acc.save.sl;
+    if (!l || l.c || !l.t) return { err: 'Награды нет' }; l.c = 1; m.acc.save.cry += l.t * 300; await put(m.key, m.acc); return { save: pub(m.acc) };
+  }
 
   async function buy(tok, hero) {
     const m = await me(tok); if (!m) return { err: 'auth' };
@@ -205,5 +216,5 @@ module.exports = function (cfg) {
     topC = { at: Date.now(), v: L.filter(x => x.data && x.data.save && x.data.disp && (x.data.save.rp | 0) > 0).map(x => ({ n: x.data.disp, rp: x.data.save.rp | 0, w: x.data.save.wins | 0 })).sort((a, b) => b.rp - a.rp).slice(0, 20) };
     return topC.v;
   }
-  return { tourney, tourneyClaim, pass, skin, talent, emblem, chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
+  return { seasonClaim, tourney, tourneyClaim, pass, skin, talent, emblem, chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
 };

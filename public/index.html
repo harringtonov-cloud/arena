@@ -1952,7 +1952,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         cb(d || { err: 'Нет ответа' });
       }).catch(function () { cb({ err: 'Нет связи с сервером' }); });
     }
-    function setSave(d) { if (!d) return; SV.cry = +d.cry || 0; SV.own = d.own || ['tarn']; SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.hist = Array.isArray(d.hist) ? d.hist : []; SV.rp = +d.rp || 0; SV.ev = d.ev || null; SV.deals = d.deals || []; SV.emb = d.emb || null; SV.tal = d.tal || null; SV.skins = d.skins || []; SV.bp = d.bp || null; SV.skin = d.skin == null ? -1 : d.skin; SV.synced = 1; }
+    function setSave(d) { if (!d) return; SV.cry = +d.cry || 0; SV.own = d.own || ['tarn']; SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.hist = Array.isArray(d.hist) ? d.hist : []; SV.rp = +d.rp || 0; SV.ev = d.ev || null; SV.deals = d.deals || []; SV.emb = d.emb || null; SV.tal = d.tal || null; SV.skins = d.skins || []; SV.bp = d.bp || null; SV.sl = d.sl || null; SV.skin = d.skin == null ? -1 : d.skin; SV.synced = 1; }
     function logout() { AUTH = null; store.set('arena-auth', null); SV.synced = 0; SV.cry = 0; SV.own = ['tarn']; SV.games = 0; SV.wins = 0; if (!G || !G.live) pickView(); }
     function loadSave() { if (AUTH) return; try { var d = store.get('arena3', null); if (d && typeof d === 'object') { SV.cry = Math.max(0, +d.cry || 0); SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.own = (Array.isArray(d.own) ? d.own : []).filter(function (k) { return HEROES[k]; }); } } catch (e) {} if (SV.own.indexOf('bront') < 0) SV.own.push('bront'); }
     function writeSave() { if (AUTH) return; try { store.set('arena3', SV); } catch (e) {} }
@@ -3396,7 +3396,13 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
           h('div', { class: 'row' }, inp, h('button', { class: 'btn', onclick: function () { go({ t: 'join', code: inp.value.toUpperCase().trim() }); } }, 'Войти по коду')),
           h('button', { class: 'btn', onclick: function () { pickView(); } }, 'Назад'))));
     }
-    function rankOf(p) { var T = [[0, 'Воин'], [100, 'Элита'], [250, 'Мастер'], [450, 'Грандмастер'], [700, 'Эпик'], [1000, 'Легенда']], r = T[0][1]; T.forEach(function (t) { if (p >= t[0]) r = t[1]; }); return r; }
+    function rankOf(p) {
+      var T = [[0, 'Воин'], [100, 'Элита'], [250, 'Мастер'], [450, 'Грандмастер'], [700, 'Эпик'], [1000, 'Легенда']], t = 0, i;
+      for (i = 0; i < T.length; i++) if (p >= T[i][0]) t = i;
+      if (t === T.length - 1) return 'Легенда ★' + Math.floor((p - 1000) / 25);
+      var span = (T[t + 1][0] - T[t][0]) / 3, within = p - T[t][0], div = Math.min(2, Math.floor(within / span)), st = Math.min(4, Math.floor((within - div * span) / (span / 5)));
+      return T[t][1] + ' ' + ['III', 'II', 'I'][div] + ' ' + '★★★★★'.slice(0, st) + '☆☆☆☆☆'.slice(0, 5 - st);
+    }
     function topView() {
       el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Лучшие игроки'), h('p', { class: 'note-p' }, 'Загрузка…')));
       api('/api/top', null, function (d) {
@@ -3413,7 +3419,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         return h('div', { class: 'card', style: 'display:flex;justify-content:space-between;gap:8px;margin-bottom:6px;color:' + (x.win ? '#4cd68a' : '#ff8a80') }, h('b', {}, x.win ? 'Победа' : 'Поражение'), h('span', { style: 'color:var(--os-sub)' }, hn + ' · ' + x.k + '/' + x.d + (x.on ? ' · онлайн' : '')), h('span', {}, '+' + x.gain + ' 💎'));
       });
       el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Профиль' + (AUTH && AUTH.name ? ': ' + AUTH.name : '')),
-        h('div', { class: 'card stack' }, h('div', {}, '🏆 Ранг: ' + rk + ' · ' + (SV.rp || 0) + ' очков'), h('div', {}, '💎 Кристаллы: ' + SV.cry), h('div', {}, 'Боёв: ' + g + ' · Побед: ' + w + ' · Процент побед: ' + (g ? Math.round(w * 100 / g) : 0) + '%'), h('div', {}, 'Героев: ' + own.length + ' из ' + Object.keys(HEROES).length)),
+        h('div', { class: 'card stack' }, h('div', {}, '🏆 Ранг: ' + rk + ' · ' + (SV.rp || 0) + ' очков'), SV.sl ? h('button', { class: 'btn primary', style: 'margin:6px 0', onclick: function () { api('/api/season', {}, function (d) { if (d.save) setSave(d.save); profileView(); }); } }, 'Награда за сезон ' + SV.sl.s + ': 💎 ' + SV.sl.rw) : null, h('div', { style: 'font-size:12px;opacity:.7' }, 'Сезон — месяц. В начале нового очки уменьшаются вдвое, а за достигнутый ранг даётся награда.'), h('div', {}, '💎 Кристаллы: ' + SV.cry), h('div', {}, 'Боёв: ' + g + ' · Побед: ' + w + ' · Процент побед: ' + (g ? Math.round(w * 100 / g) : 0) + '%'), h('div', {}, 'Героев: ' + own.length + ' из ' + Object.keys(HEROES).length)),
         h('button', { class: 'btn', onclick: function () { topView(); } }, '🏆 Лучшие игроки'),
         h('b', {}, 'Последние бои'), AUTH ? (rows.length ? rows : h('p', { class: 'note-p' }, 'Пока нет боёв.')) : h('p', { class: 'note-p' }, 'История боёв сохраняется для вошедших в аккаунт.'),
         h('button', { class: 'btn', style: 'margin-top:8px', onclick: function () { pickView(); } }, 'Назад')));
