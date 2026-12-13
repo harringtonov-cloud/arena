@@ -169,7 +169,7 @@ module.exports = function (cfg) {
   function addHist(s, gain, win, x) {
     x = x || {}; const hero = typeof x.hero === 'string' && /^[a-z]{2,12}$/.test(x.hero) ? x.hero : '';
     const n = v => Math.max(0, Math.min(99, Math.floor(+v || 0)));
-    s.hist = (Array.isArray(s.hist) ? s.hist : []).concat([{ at: Date.now(), hero, win: !!win, gain: gain, k: n(x.k), d: n(x.d), on: x.on ? 1 : 0 }]).slice(-10);
+    s.hist = (Array.isArray(s.hist) ? s.hist : []).concat([{ at: Date.now(), hero, win: !!win, gain: gain, k: n(x.k), d: n(x.d), on: x.on ? 1 : 0, md: ['rank', 'brawl', 'chaos', 'turbo'].includes(x.md) ? x.md : 'classic' }]).slice(-10);
   }
   async function reward(tok, gain, win, extra) {
     const m = await me(tok); if (!m) return { err: 'auth' };
@@ -183,7 +183,7 @@ module.exports = function (cfg) {
   async function grant(key, gain, win, extra) {
     const a = await get(key); if (!a) return null;
     if (weekend()) gain *= 2; const q0 = qroll(a.save); q0.g++; if (win) q0.w++; bpAdd(a.save, win); trRoll(a.save).p += win ? 10 : 2;
-    a.save.cry += gain; a.save.games++; if (win) a.save.wins++; a.save.rp = Math.max(0, (a.save.rp | 0) + (win ? 25 : -15)); addHist(a.save, gain, win, extra); a.last = Date.now(); await put(key, a); return pub(a);
+    a.save.cry += gain; a.save.games++; if (win) a.save.wins++; if (extra && extra.rk) a.save.rp = Math.max(0, (a.save.rp | 0) + (win ? 25 : -15)); addHist(a.save, gain, win, extra); a.last = Date.now(); await put(key, a); return pub(a);
   }
   async function claim(tok, id) {
     const m = await me(tok); if (!m) return { err: 'auth' };

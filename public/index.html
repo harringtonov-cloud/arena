@@ -1987,7 +1987,10 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
 
     /* скины: перекрашивают героя (одежда и детали), действуют для всех игроков в бою */
     var SKINS = [{ n: 'Золотой', b: '#8a6a1c', a: '#ffd54a', price: 800 }, { n: 'Тёмный', b: '#23232e', a: '#8a6ad8', price: 1000 }, { n: 'Ледяной', b: '#3a6f93', a: '#cdf1ff', price: 1200 }, { n: 'Огненный', b: '#8a2a1a', a: '#ff9a2a', price: 1500 }, { n: 'Лесной', b: '#2f5a33', a: '#9be37a', price: 1800 }, { n: 'Королевский', b: '#5a2a7a', a: '#ffe066', price: 2500 }];
-    var CURS = null;
+    var CURS = null, PMODE = 'classic';
+    /* режимы боя: classic — без рейтинга, rank — рейтинговый, brawl — схватка на одной линии, chaos — случайные герои и двойной доход, turbo — быстрая игра */
+    var MODES = { classic: { n: 'Классика', ic: '⚔️', d: '3 на 3, три линии. Без рейтинга.' }, rank: { n: 'Рейтинг', ic: '🏆', d: '3 на 3. Только онлайн, меняет очки ранга.', online: 1 }, brawl: { n: 'Схватка', ic: '🔥', d: 'Одна линия, старт 5 уровня. До 20 убийств или 5 минут.' }, chaos: { n: 'Хаос', ic: '🎲', d: 'Случайные герои, доход ×2.' }, turbo: { n: 'Быстрая игра', ic: '⚡', d: 'Доход ×2, миньоны идут чаще.' } };
+    function mmul() { return G.mode === 'turbo' || G.mode === 'chaos' ? 2 : 1; }
     /* эмблемы: уровни 0-10, купленные за кристаллы; a — урон, h — здоровье, s — скорость, v — вампиризм */
     function applyEmb(u, e) {
       if (!e) return; var L = function (k) { return Math.max(0, Math.min(10, e[k] | 0)); };
@@ -2007,6 +2010,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       return { k: 'h', team: team, key: key, n: C.n, sk: C.sk, lane: lane, spell: 'heal', hcd: 0, wp: team ? LP[lane].length - 2 : 1, x: sp0.x, y: sp0.y, hp: C.hp, mhp: C.hp, r: 12, dmg: C.dmg, rng: C.rng, cd: C.cd, cdt: 0, sp: C.sp, lvl: 1, xp: 0, gold: 300, pas: C.ps || '', amp: 0, vamp: C.ps === 'vamp' ? 0.1 : 0, cdr: C.ps === 'cdr' ? 0.1 : 0, cds: [0, 0, 0], buff: 0, slow: 0, dead: false, rs: 0, kills: 0, deaths: 0, items: [], fv: { x: 0, y: team ? 1 : -1 } };
     }
     function spawnCamp(c) {
+      if (G.mode === 'brawl') return;
       G.u.push({ k: 'n', team: 2, x: c.x, y: c.y, hx: c.x, hy: c.y, c: c, hp: c.b ? 1500 : c.buf ? 900 : 420, mhp: c.b ? 1500 : c.buf ? 900 : 420, r: c.b ? 16 : c.buf ? 12 : 10, dmg: c.b ? 32 : c.buf ? 24 : 14, rng: c.b ? 40 : 30, cd: 60, cdt: 0, sp: 1 });
     }
     /* кусты вместо деревьев: зоны считаются один раз и одинаковы у сервера и клиента (симметрия поворотом на 180°) */
@@ -2029,6 +2033,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     })();
     var BOSSP = { turtle: { x: S2W(610, 610).x, y: S2W(610, 610).y, hp: 2600, dmg: 46, rng: 46, r: 17, at: 3600, rs: 10800, n: 'Черепаха' }, lord: { x: S2W(190, 190).x, y: S2W(190, 190).y, hp: 6500, dmg: 95, rng: 50, r: 22, at: 28800, rs: 18000, n: 'Лорд' } };
     function spawnBoss(k) {
+      if (G.mode === 'brawl') return;
       var B = BOSSP[k], c = { x: B.x, y: B.y, b: 1, boss: k };
       G.u.push({ k: 'n', team: 2, x: B.x, y: B.y, hx: B.x, hy: B.y, c: c, hp: B.hp, mhp: B.hp, r: B.r, dmg: B.dmg, rng: B.rng, cd: 70, cdt: 0, sp: 0.9 });
       feed(k === 'lord' ? 'Появился Лорд!' : 'Появилась Черепаха');
@@ -2045,9 +2050,9 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         feed('Лорд идёт по линии!');
       }
     }
-    function init(key) {
+    function init(key, mode) {
       var ks = Object.keys(HEROES);
-      G = { u: [], t: 0, fx: [], tx: [], feed: [], over: 0, paused: false, live: false, hcd: 0, tk: [0, 0], twk: [0, 0], resp: [], open: [false, false], endShown: false, pings: [] };
+      G = { u: [], t: 0, fx: [], tx: [], feed: [], over: 0, mode: MODES[mode] ? mode : 'classic', hk: [0, 0], paused: false, live: false, hcd: 0, tk: [0, 0], twk: [0, 0], resp: [], open: [false, false], endShown: false, pings: [] };
       function tw(team, lane, f, ord) { var tp = lanePt(lane, f); G.u.push({ k: 'tw', ord: ord, team: team, lane: lane, x: tp.x, y: tp.y, hp: 900, mhp: 900, r: 15, dmg: 32, rng: 92, cd: 70, cdt: 0 }); }
       LANES.forEach(function (lx) { tw(0, lx, .38, 0); tw(0, lx, .26, 1); tw(0, lx, .15, 2); tw(1, lx, .62, 0); tw(1, lx, .74, 1); tw(1, lx, .85, 2); });
       G.u.push({ k: 'base', team: 0, x: BASEP[0].x, y: BASEP[0].y, hp: 2200, mhp: 2200, r: 26 });
@@ -2059,11 +2064,12 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       var e = [mkHero(1, pool[0], LANES[0]), mkHero(1, pool[1], LANES[1]), mkHero(1, pool[2], LANES[2])];
       G.hero = [P, a1, a2].concat(e);
       G.u = G.u.concat(G.hero);
-      CAMPS.forEach(spawnCamp);
+      CAMPS.forEach(spawnCamp); modeStart();
     }
+    function modeStart() { if (G.mode === 'brawl') G.hero.forEach(function (h) { h.gold += 1200; giveXp(h, 600); }); }
     function spawnWave() {
       G.wv = (G.wv || 0) + 1; var sg = G.wv % 3 === 0;
-      LANES.forEach(function (lx) {
+      (G.mode === 'brawl' ? [LANES[1]] : LANES).forEach(function (lx) {
         if (sg) [0, 1].forEach(function (team) { var P0 = LP[lx], q0 = team ? P0[P0.length - 1] : P0[0]; G.u.push({ k: 'm', siege: 1, team: team, lane: lx, wp: team ? P0.length - 2 : 1, x: q0.x + rand(9) - 4, y: q0.y + rand(9) - 4, ox: rand(9) - 4, oy: rand(9) - 4, hp: 380, mhp: 380, r: 7, dmg: 26, rng: 48, cd: 70, cdt: 0, sp: 0.55 }); });
         for (var i = 0; i < 3; i++) [0, 1].forEach(function (team) {
           var P = LP[lx], s0 = team ? P[P.length - 1] : P[0], s1 = team ? P[P.length - 2] : P[1], fd = norm(s1.x - s0.x, s1.y - s0.y);
@@ -2133,11 +2139,12 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function reward(team, v, xp, gold) {
       if (team > 1) return;
       var near = null, bd = 1e9;
-      G.hero.forEach(function (h) { if (h.team !== team || h.dead) return; var d = D(h, v); if (d <= 200) { giveXp(h, xp); if (d < bd) { bd = d; near = h; } } });
-      if (near) near.gold += gold;
+      G.hero.forEach(function (h) { if (h.team !== team || h.dead) return; var d = D(h, v); if (d <= 200) { giveXp(h, xp * mmul()); if (d < bd) { bd = d; near = h; } } });
+      if (near) near.gold += gold * mmul();
     }
     function die(b, a) {
       if (b.k === 'h') {
+        G.hk[1 - b.team]++; if (G.mode === 'brawl' && G.hk[1 - b.team] >= 20 && !G.over) G.over = b.team === 1 ? 1 : 2;
         b.dead = true; b.hp = 0; b.rs = 180; b.deaths++;
         if (a.team < 2) G.tk[a.team]++;
         if (a.k === 'h' && b.k === 'h') {
@@ -2148,7 +2155,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
           if (a.ks === 3) feed(a.n + ' — СЕРИЯ УБИЙСТВ'); else if (a.ks === 5) feed(a.n + ' — НЕУДЕРЖИМ'); else if (a.ks >= 7 && a.ks % 2) feed(a.n + ' — ЛЕГЕНДАРЕН');
           if (sb >= 3) { a.gold += 150; feed(a.n + ' прервал серию: ' + b.n); }
         }
-        if (a.k === 'h') { a.kills++; a.gold += 200; a.hp = a.mhp; fx({ k: 'ring', x: a.x, y: a.y, r: 30, life: 18, c: '#2e9e6b' }); }
+        if (a.k === 'h') { a.kills++; a.gold += 200 * mmul(); a.hp = a.mhp; fx({ k: 'ring', x: a.x, y: a.y, r: 30, life: 18, c: '#2e9e6b' }); }
         G.hero.forEach(function (h) { if (h.team === a.team && !h.dead && D(h, b) <= 320) giveXp(h, 60); });
         feed((a.n || (a.k === 'tw' ? 'Башня' : a.k === 'n' ? 'Монстр' : 'Миньон')) + ' победил: ' + b.n);
       } else {
@@ -2156,7 +2163,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         if (b.k === 'm') reward(a.team, b, b.siege ? 45 : 12, b.siege ? 70 : 20);
         else if (b.k === 'n' && b.c.boss) bossKill(b, a);
         else if (b.k === 'n') { if (b.c.buf && a.k === 'h') giveBuf(a, b.c.buf); reward(a.team, b, b.c.b ? 120 : 35, b.c.b ? 250 : b.c.buf ? 110 : 60); G.resp.push({ t: G.t + (b.c.b ? 3600 : 2400), c: b.c }); }
-        else if (b.k === 'tw') { if (a.team < 2) G.twk[a.team]++; G.hero.forEach(function (h) { if (h.team === a.team) h.gold += 120; }); feed((a.team === 0 ? 'Ваша команда' : 'Враги') + ' разрушили башню'); }
+        else if (b.k === 'tw') { if (a.team < 2) G.twk[a.team]++; G.hero.forEach(function (h) { if (h.team === a.team) h.gold += 120 * mmul(); }); feed((a.team === 0 ? 'Ваша команда' : 'Враги') + ' разрушили башню'); }
         else if (b.k === 'base') G.over = a.team === 0 ? 1 : 2;
       }
     }
@@ -2320,8 +2327,9 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       if (G.over || G.paused) return;
       G.t++;
       G.open = [laneDown(0), laneDown(1)];
-      if (G.t % 60 === 0) G.hero.forEach(function (h) { h.gold += 2; });
-      if (G.t % 600 === 30) spawnWave();
+      if (G.t % 60 === 0) G.hero.forEach(function (h) { h.gold += 2 * mmul(); });
+      if (G.t % (G.mode === 'turbo' ? 400 : 600) === 30) spawnWave();
+      if (G.mode === 'brawl' && !G.over && G.t === 18000) { var hb = G.u.filter(function (o) { return o.k === 'base'; }); G.over = G.hk[0] > G.hk[1] || (G.hk[0] === G.hk[1] && hb[0].hp >= hb[1].hp) ? 1 : 2; }
       if (G.t === BOSSP.turtle.at) spawnBoss('turtle'); if (G.t === BOSSP.lord.at) spawnBoss('lord');
       G.resp = G.resp.filter(function (r) { if (G.t >= r.t) { if (r.boss) spawnBoss(r.boss); else spawnCamp(r.c); return false; } return true; });
       G.hero.forEach(function (u) { u.hid = !u.dead && inBush(u) && !(u.rev > 0) && !G.u.some(function (o) { return o.team !== u.team && o.team < 2 && !o.gone && !o.dead && o.k !== 'base' && D(o, u) < 70; }); });
@@ -3047,10 +3055,18 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         evOv = ov; home.appendChild(ov);
       }
       function modeSheet() {
-        var ov = h('div', { style: 'position:absolute;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:5' }, h('div', { style: 'display:flex;gap:12px;align-items:stretch' },
-          [['⚡', 'Быстрый бой', 'Онлайн 3 на 3', function () { onlineView(); }, NET.ok && AUTH], ['🏠', 'Комната', 'С друзьями по коду', function () { onlineView(); }, NET.ok && AUTH], ['🤖', 'С ботами', 'Тренировка', function () { start(k); }, true]].filter(function (m) { return m[4]; }).map(function (m) { return h('button', { style: 'width:150px;height:170px;border-radius:16px;border:2px solid #e8c25a;background:linear-gradient(#2c4570,#15233c);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font:600 16px inherit', onclick: m[3] }, h('span', { style: 'font-size:42px' }, m[0]), m[1], h('span', { style: 'font-size:12px;opacity:.7;font-weight:400' }, m[2])); })),
-          h('button', { style: 'position:absolute;top:10px;right:14px;background:none;border:0;color:#fff;font-size:28px', onclick: function () { ov.remove(); } }, '✕'));
-        home.appendChild(ov);
+        var sel = PMODE, ov = h('div', { style: 'position:absolute;inset:0;background:rgba(0,0,0,.78);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;z-index:5;padding:10px;box-sizing:border-box' });
+        function draw() {
+          var M = MODES[sel], on = NET.ok && AUTH;
+          ov.replaceChildren(
+            h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;justify-content:center' }, Object.keys(MODES).map(function (id) { var m = MODES[id]; return h('button', { style: 'width:128px;height:84px;border-radius:14px;border:2px solid ' + (sel === id ? '#e8c25a' : '#4b648f') + ';background:' + (sel === id ? 'linear-gradient(#3b5a8f,#1d2c47)' : 'rgba(255,255,255,.07)') + ';color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:600 15px inherit', onclick: function () { sel = id; draw(); } }, h('span', { style: 'font-size:26px' }, m.ic), m.n); })),
+            h('div', { style: 'color:#ffe9a8;text-align:center;max-width:420px;font-size:14px' }, M.d),
+            h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;justify-content:center' },
+              !M.online ? h('button', { class: 'btn', style: 'height:44px;padding:0 18px', onclick: function () { PMODE = sel; start(curHero()); } }, '🤖 С ботами') : null,
+              on ? h('button', { class: 'btn primary', style: 'height:44px;padding:0 18px', onclick: function () { PMODE = sel; onlineView(); } }, '🌐 Онлайн') : (M.online ? h('div', { style: 'opacity:.7' }, 'Нужен вход в аккаунт') : null)),
+            h('button', { style: 'position:absolute;top:10px;right:14px;background:none;border:0;color:#fff;font-size:28px', onclick: function () { ov.remove(); } }, '✕'));
+        }
+        draw(); home.appendChild(ov);
       }
       var home = h('div', { style: 'position:relative;min-height:100%;height:100%;box-sizing:border-box;overflow:hidden;color:#fff;background:radial-gradient(ellipse at 50% 55%,#35568f 0%,#16233f 55%,#0a1020 100%)' },
         h('div', { style: 'position:absolute;left:10px;top:8px;display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.4);border-radius:30px;padding:4px 14px 4px 6px' }, av, h('span', {}, h('div', { style: 'font-weight:700;font-size:15px' }, AUTH ? AUTH.name : 'Гость'), h('div', { style: 'font-size:12px;color:#ffe9a8' }, '🏆 ' + rankOf(SV.rp || 0) + ' · ' + (SV.rp || 0)))),
@@ -3126,7 +3142,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       g = cv.getContext('2d');
       cv.addEventListener('pointerdown', function (e) { if (e.pointerType === 'mouse') atkHeld = true; });
       ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (n) { cv.addEventListener(n, function (e) { if (e.pointerType === 'mouse') atkHeld = false; }); });
-      if (net) netInit(); else { init(k); G.P.spell = store.get('spell', 'heal'); applyEmb(G.P, SV.emb); applyTal(G.P, SV.tal); G.P.skn = SV.skin + 1; feed('Разрушайте башни: вражеская база справа'); if (SV.games < 3) { feed('Умения открываются на уровнях 1, 2 и 4'); feed('Лавка вверху справа: покупайте предметы за золото'); feed('Джойстик слева, Атака справа'); } }
+      if (net) netInit(); else { if (PMODE === 'chaos') { var ak = Object.keys(HEROES); k = ak[Math.floor(Math.random() * ak.length)]; } init(k, PMODE); G.P.spell = store.get('spell', 'heal'); applyEmb(G.P, SV.emb); applyTal(G.P, SV.tal); G.P.skn = SV.skin + 1; feed('Разрушайте башни: вражеская база справа'); if (SV.games < 3) { feed('Умения открываются на уровнях 1, 2 и 4'); feed('Лавка вверху справа: покупайте предметы за золото'); feed('Джойстик слева, Атака справа'); } }
       knob = h('div', { style: 'position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:rgba(255,255,255,.8);box-shadow:0 2px 6px rgba(0,0,0,.4);pointer-events:none' });
       joy = h('div', { 'aria-label': 'Джойстик', style: 'position:absolute;left:18px;bottom:16px;width:120px;height:120px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(18,24,34,.42);touch-action:none' }, knob);
       joy.addEventListener('pointerdown', function (e) { joyOn = true; try { joy.setPointerCapture(e.pointerId); } catch (x) {} jmove(e); });
@@ -3307,8 +3323,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       el.style.overflow = 'auto'; G = null; btns = null;
       var st = h('div', { class: 'nerr', style: 'color:var(--os-sub);min-height:20px;margin:8px 0' }, msg || '');
       var inp = h('input', { maxlength: '4', placeholder: 'КОД', style: 'text-transform:uppercase;text-align:center;font:700 22px var(--fu);width:110px;height:46px;border-radius:12px;border:1px solid var(--os-line);background:var(--os-card);color:inherit' });
-      function go(m) { m.token = AUTH && AUTH.token; m.hero = curHero(); m.spell = store.get('spell', 'heal'); netConnect(function () { netSend(m); }, function (t) { st.textContent = t; }); }
-      el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Онлайн 3 на 3'), st,
+      function go(m) { m.mode = PMODE; m.token = AUTH && AUTH.token; m.hero = curHero(); m.spell = store.get('spell', 'heal'); netConnect(function () { netSend(m); }, function (t) { st.textContent = t; }); }
+      el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Онлайн · ' + MODES[PMODE].ic + ' ' + MODES[PMODE].n), st,
         h('div', { class: 'stack' },
           h('button', { class: 'btn primary', onclick: function () { go({ t: 'quick' }); } }, '⚡ Быстрый бой'),
           h('button', { class: 'btn', onclick: function () { go({ t: 'create' }); } }, 'Создать комнату'),
@@ -3370,7 +3386,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
           R.players.filter(function (p) { return p.team === tm; }).map(function (p) { return h('div', {}, (p.host ? '★ ' : '') + p.name + ' — ' + HEROES[p.hero].n + (p.id === R.you ? ' (вы)' : ''), p.id === R.you ? null : h('button', { class: 'btn', style: 'height:26px;padding:0 8px;margin-left:8px;font-size:12px', onclick: function () { reportView(p.name); } }, '⚠')); }),
           h('button', { class: 'btn', onclick: function () { netSend({ t: 'team', team: tm }); } }, 'Сюда'));
       }
-      el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Комната ' + R.code), AUTH ? inviteBox(R.code) : null, h('p', { class: 'note-p' }, 'Ранг: ' + rankOf(SV.rp || 0) + '. Побеждайте онлайн: +25, поражение −15. Герои в команде не повторяются.'), h('p', { class: 'note-p' }, R.startIn !== undefined ? 'Ищем игроков: ' + R.players.length + ' из 6. Старт через ' + R.startIn + ' с, пустые места займут боты.' : 'Скажите код друзьям. Пустые места займут боты.'),
+      el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Комната ' + R.code + (R.mode && MODES[R.mode] ? ' · ' + MODES[R.mode].n : '')), AUTH ? inviteBox(R.code) : null, h('p', { class: 'note-p' }, 'Ранг: ' + rankOf(SV.rp || 0) + '. Побеждайте онлайн: +25, поражение −15. Герои в команде не повторяются.'), h('p', { class: 'note-p' }, R.startIn !== undefined ? 'Ищем игроков: ' + R.players.length + ' из 6. Старт через ' + R.startIn + ' с, пустые места займут боты.' : 'Скажите код друзьям. Пустые места займут боты.'),
         col(0), col(1), h('b', {}, 'Бан героя врага (1 на команду):'),
         selBox(Object.keys(HEROES), (R.ban || [])[me.team] || '', 'без бана', function (k) { netSend({ t: 'ban', hero: k || null }); }),
         (R.ban && (R.ban[0] || R.ban[1])) ? h('div', { style: 'color:#ff8a80' }, 'Забанены: ' + [R.ban[0], R.ban[1]].filter(Boolean).map(function (k) { return HEROES[k].n; }).join(', ')) : null,

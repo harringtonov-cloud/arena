@@ -21,15 +21,15 @@ const mkSim = new Function('rand', 'store', SRC + `
     var s = spd(u); u.x = clamp(u.x + vx * s, 12, WW - 12); u.y = clamp(u.y + vy * s, 12, WH - 12);
     if (i.a && u.cdt <= 0) { var t = nearest(u, u.rng); if (t) { u.fv = norm(t.x - u.x, t.y - u.y); attack(u, t); } }
   }
-  function initRoom(slots) {
-    init(slots[0].key);
+  function initRoom(slots, mode) {
+    init(slots[0].key, mode);
     G.u = G.u.filter(function (o) { return o.k !== 'h'; });
     var cnt = [0, 0], LN = [LANES[1], LANES[0], LANES[2]];
     G.hero = slots.map(function (s) {
       var u = mkHero(s.team, s.key, LN[cnt[s.team]++]);
       u.skn = s.skin >= 0 && s.skin < SKINS.length ? s.skin + 1 : 0; applyEmb(u, s.emb); applyTal(u, s.tal); u.human = !!s.pid; u.pid = s.pid; u.pn = s.name || ''; u.inp = { x: 0, y: 0, a: 0 }; u.hcd = 0; u.spell = SPELLS[s.spell] ? s.spell : 'heal'; return u;
     });
-    G.u = G.u.concat(G.hero); G.P = null; G.live = true; assign();
+    G.u = G.u.concat(G.hero); G.P = null; G.live = true; modeStart(); assign();
   }
   function assign() { G.u.forEach(function (o) { if (!o.i) o.i = ++NID; }); }
   function step() {
@@ -61,6 +61,7 @@ const mkSim = new Function('rand', 'store', SRC + `
   return { initRoom: initRoom, step: step, snap: snap, castSpell: castSpell, useItem: useItem, G: function () { return G; }, castSkill: castSkill, recall: recall, buy: buy, ITEMS: ITEMS, HEROES: HEROES, SKINS: SKINS };
 `);
 const noStore = { get: (k, d) => d, set() {} }, rnd = n => Math.floor(Math.random() * n);
+const MODE_IDS = ['classic', 'rank', 'brawl', 'chaos', 'turbo'], modeOf = m => (MODE_IDS.includes(m) ? m : 'classic');
 const SIM0 = mkSim(rnd, noStore), HERO_DEF = SIM0.HEROES, KEYS = Object.keys(HERO_DEF), SKIN_PRICES = SIM0.SKINS.map(x => x.price);
 const ACC = require('./accounts')({ dir: __dirname, priceOf: k => (HERO_DEF[k] ? HERO_DEF[k].price || 0 : null), keys: () => KEYS });
 
@@ -81,7 +82,7 @@ const humans = (R, t) => R.players.filter(p => p.team === t).length;
 let PID = 0;
 
 function roomInfo(R) {
-  R.players.forEach(p => send(p.ws, { t: 'room', ban: R.ban || [null, null], code: R.code, you: p.id, players: R.players.map(q => ({ id: q.id, name: q.name, hero: q.hero, team: q.team, host: q === R.host })), startIn: R.pub ? Math.max(0, Math.ceil((R.startAt - Date.now()) / 1000)) : undefined }));
+  R.players.forEach(p => send(p.ws, { t: 'room', mode: R.mode || 'classic', ban: R.ban || [null, null], code: R.code, you: p.id, players: R.players.map(q => ({ id: q.id, name: q.name, hero: q.hero, team: q.team, host: q === R.host })), startIn: R.pub ? Math.max(0, Math.ceil((R.startAt - Date.now()) / 1000)) : undefined }));
 }
 function addPlayer(R, ws, m) {
   const A = m._acc, own = ['tarn'].concat(A.acc.save.own.filter(k => k !== 'tarn' && KEYS.includes(k)));
@@ -97,7 +98,8 @@ function startRoom(R) {
       const free = KEYS.filter(k => !used.has(k) && !(R.ban && (R.ban[0] === k || R.ban[1] === k))), k = free[rnd(free.length)]; used.add(k); slots.push({ team: t, key: k });
     }
   }
-  const S = R.sim = mkSim(rnd, noStore); S.initRoom(slots);
+  if (R.mode === 'chaos') { const pool = KEYS.slice().sort(() => rnd(2) - 0.5); slots.forEach(s => { s.key = pool.pop(); }); }
+  const S = R.sim = mkSim(rnd, noStore); S.initRoom(slots, R.mode || 'classic');
   R.players.forEach(p => { const u = S.G().hero.find(x => x.pid === p.id); if (u) send(p.ws, { t: 'start', me: u.i, team: p.team }); });
   R.players.forEach(p => { p.act = Date.now(); });
   let last = Date.now(), acc = 0, n = 0; const DT = 1000 / 60;
@@ -105,7 +107,7 @@ function startRoom(R) {
     const now = Date.now(); acc = Math.min(acc + now - last, 250); last = now;
     while (acc >= DT) {
       acc -= DT; S.step(); n++;
-      if (n % 600 === 0) R.players.forEach(p => { if (p.key && Date.now() - p.act > 90000) { const u = S.G().hero.find(x => x.pid === p.id); if (u && u.human) { u.human = false; if (!p.afk) { p.afk = 1; ACC.penalty(p.key).catch(() => {}); send(p.ws, { t: 'afk' }); } } } });
+      if (n % 600 === 0) R.players.forEach(p => { if (p.key && Date.now() - p.act > 90000) { const u = S.G().hero.find(x => x.pid === p.id); if (u && u.human) { u.human = false; if (!p.afk) { p.afk = 1; if (R.mode === 'rank') ACC.penalty(p.key).catch(() => {}); send(p.ws, { t: 'afk' }); } } } });
       if (n % 3 === 0 || S.G().over) { const m = JSON.stringify(S.snap()); R.players.forEach(p => { try { if (p.ws.readyState === 1) p.ws.send(m); } catch (e) {} }); }
       if (S.G().over) { clearInterval(R.timer); setTimeout(() => rooms.delete(R.code), 60000); award(R); break; }
     }
@@ -116,13 +118,13 @@ function award(R) {
   R.players.forEach(p => {
     const u = G.hero.find(x => x.pid === p.id); if (!u || !p.key) return;
     const win = G.over === (u.team ? 2 : 1), gain = (win ? 300 : 100) + (u.kills || 0) * 20 + (G.twk[u.team] || 0) * 30 + (u.bossK || 0) * 100;
-    ACC.grant(p.key, gain, win, { hero: u.key, k: u.kills || 0, d: u.deaths || 0, on: 1 }).then(sv => { if (sv) send(p.ws, { t: 'reward', gain, save: sv }); }).catch(() => {});
+    ACC.grant(p.key, gain, win, { hero: u.key, k: u.kills || 0, d: u.deaths || 0, on: 1, rk: R.mode === 'rank' ? 1 : 0, md: R.mode || 'classic' }).then(sv => { if (sv) send(p.ws, { t: 'reward', gain, save: sv }); }).catch(() => {});
   });
 }
 function drop(ws) {
   const R = ws.R, p = ws.P; if (!R || !p) return;
   R.players = R.players.filter(q => q !== p); ws.R = ws.P = null;
-  if (R.started) { const u = R.sim.G().hero.find(x => x.pid === p.id); if (u) u.human = false; if (p.key && !R.sim.G().over && !p.afk) ACC.penalty(p.key).catch(() => {}); }
+  if (R.started) { const u = R.sim.G().hero.find(x => x.pid === p.id); if (u) u.human = false; if (p.key && R.mode === 'rank' && !R.sim.G().over && !p.afk) ACC.penalty(p.key).catch(() => {}); }
   if (!R.players.length) { clearInterval(R.timer); clearInterval(R.tick); rooms.delete(R.code); return; }
   if (R.host === p) R.host = R.players[0];
   if (!R.started) roomInfo(R);
@@ -305,11 +307,11 @@ wss.on('connection', ws => {
 function handle(ws, m) {
   {
     let R = ws.R;
-    if (m.t === 'create' && !R) { R = { code: newCode(), players: [], host: null, started: false }; rooms.set(R.code, R); addPlayer(R, ws, m); roomInfo(R); }
+    if (m.t === 'create' && !R) { R = { code: newCode(), players: [], host: null, started: false, mode: modeOf(m.mode) }; rooms.set(R.code, R); addPlayer(R, ws, m); roomInfo(R); }
     else if (m.t === 'quick' && !R) {
-      let Q = [...rooms.values()].find(r => r.pub && !r.started && r.players.length < 6);
+      const qm = modeOf(m.mode); let Q = [...rooms.values()].find(r => r.pub && !r.started && r.players.length < 6 && (r.mode || 'classic') === qm);
       if (!Q) {
-        Q = { code: newCode(), players: [], host: null, started: false, pub: true, startAt: Date.now() + 20000 }; rooms.set(Q.code, Q);
+        Q = { code: newCode(), players: [], host: null, started: false, pub: true, mode: qm, startAt: Date.now() + 20000 }; rooms.set(Q.code, Q);
         Q.tick = setInterval(() => {
           if (Q.started) return clearInterval(Q.tick);
           if (Date.now() >= Q.startAt || Q.players.length >= 6) { clearInterval(Q.tick); if (Q.players.length) startRoom(Q); } else roomInfo(Q);
