@@ -2768,7 +2768,34 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       if (P.dead) { g.font = '700 22px' + FN; g.fillText('Возрождение через ' + Math.ceil(P.rs / 60), VW / 2, VH / 2 - 30); }
       g.shadowBlur = 0;
     }
+    /* звуки боя: короткие сигналы, включаются в меню паузы */
+    var SFX = { ac: null, prev: null };
+    function tone(f, d, type, g, f2) {
+      if (store.get('sound', '1') !== '1') return;
+      try {
+        var A = SFX.ac = SFX.ac || new (window.AudioContext || window.webkitAudioContext)(), o = A.createOscillator(), gn = A.createGain(), t0 = A.currentTime;
+        o.type = type || 'square'; o.frequency.setValueAtTime(f, t0); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + d);
+        gn.gain.setValueAtTime(g || 0.05, t0); gn.gain.exponentialRampToValueAtTime(0.0001, t0 + d); o.connect(gn); gn.connect(A.destination); o.start(t0); o.stop(t0 + d + 0.02);
+      } catch (e) {}
+    }
+    function sfxTick() {
+      var P = G.P, p = SFX.prev, now = { hp: P.hp, k: P.kills || 0, lv: P.lvl || 1, tw: (G.twk[0] || 0) + (G.twk[1] || 0), over: G.over, dead: P.dead ? 1 : 0, cd: (P.cds || [0, 0, 0]).slice(), cdt: P.cdt || 0 };
+      if (p && p.g === G) {
+        if (now.over && !p.over) { if (now.over === 1) { tone(523, .15, 'triangle', .08); setTimeout(function () { tone(659, .15, 'triangle', .08); }, 150); setTimeout(function () { tone(784, .35, 'triangle', .08); }, 300); } else { tone(300, .3, 'sawtooth', .07, 120); } }
+        else if (now.dead && !p.dead) tone(220, .45, 'sawtooth', .07, 70);
+        else {
+          if (now.k > p.k) { tone(660, .1, 'square', .06); setTimeout(function () { tone(990, .15, 'square', .06); }, 90); }
+          if (now.lv > p.lv) { tone(500, .1, 'triangle', .07); setTimeout(function () { tone(750, .2, 'triangle', .07); }, 100); }
+          if (now.tw > p.tw) tone(110, .5, 'sawtooth', .09, 40);
+          for (var i = 0; i < 3; i++) if (now.cd[i] > p.cd[i] + 30) tone(380, .18, 'triangle', .06, 760);
+          if (now.cdt > p.cdt + 1 && !now.dead) tone(180, .05, 'square', .035);
+          else if (now.hp < p.hp - 1 && !now.dead) tone(140, .06, 'square', .03);
+        }
+      }
+      now.g = G; SFX.prev = now;
+    }
     function draw() {
+      sfxTick();
       var P = G.P, z = ZOOM, vw = VW / z, vh = VH / z, px = WH - P.y, py = P.x;
       cam.w = vw; cam.h = vh;
       cam.x = vw >= LW ? (LW - vw) / 2 : clamp(px - vw / 2, 0, LW - vw);
@@ -2842,6 +2869,11 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       var P = G.P;
       showOv(h('div', { class: 'card', style: 'width:100%;max-width:440px;max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:6px' },
         h('b', {}, 'Лавка. Золото: ' + Math.floor(P.gold) + '. Куплено предметов: ' + P.items.length),
+        h('button', { class: 'btn primary', onclick: function () {
+          var BUILD = { 'Танк': ['boots', 'armor', 'plate', 'heart', 'aegis'], 'Боец': ['boots', 'sword', 'fang', 'blade', 'plate'], 'Ассасин': ['boots', 'sword', 'blade', 'fang', 'wing'], 'Маг': ['boots', 'staff', 'ring', 'tome', 'crown'], 'Стрелок': ['boots', 'sword', 'fang', 'blade', 'wing'], 'Поддержка': ['boots', 'armor', 'locket', 'ring', 'heart'] }[HEROES[P.key].role] || ['boots', 'sword', 'armor'];
+          var bought = 0, left = P.gold; BUILD.forEach(function (id) { var it = ITEMS.find(function (x) { return x.id === id; }); if (!it || P.items.indexOf(id) > -1 || it.cost > left) return; left -= it.cost; bought++; if (G.net) netSend({ t: 'buy', id: it.id }); else buy(P, it); });
+          if (G.net) setTimeout(renderShop, 400); else renderShop();
+        } }, '⭐ Купить рекомендуемое для роли'),
         h('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:6px' }, ITEMS.map(function (it) {
           return h('div', { class: 'row' }, h('span', {}, h('b', {}, it.n), h('br'), h('small', { style: 'color:var(--os-sub)' }, it.d)),
             h('button', { class: 'btn', style: 'height:36px;padding:0 14px;opacity:' + (P.gold >= it.cost ? 1 : 0.45), onclick: function () { if (G.net) { netSend({ t: 'buy', id: it.id }); setTimeout(renderShop, 300); } else { buy(P, it); renderShop(); } } }, String(it.cost)));
@@ -2853,6 +2885,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       if (!G || G.over) return; G.paused = !G.net;
       showOv(h('div', { class: 'card stack', style: 'width:100%;max-width:300px;text-align:center' }, h('h2', { style: 'margin:0' }, G.net ? 'Меню (бой идёт)' : 'Пауза'),
         h('button', { class: 'btn primary', onclick: closeOv }, 'Продолжить'),
+        h('button', { class: 'btn', onclick: function () { store.set('sound', store.get('sound', '1') === '1' ? '0' : '1'); openPause(); } }, store.get('sound', '1') === '1' ? '🔊 Звук: вкл' : '🔇 Звук: выкл'),
+        h('button', { class: 'btn', style: G.t < 10800 ? 'opacity:.5' : '', onclick: function () { if (G.t < 10800) { alert('Сдаться можно после 3-й минуты боя'); return; } if (!confirm('Сдаться?')) return; if (G.net) { netSend({ t: 'surrender' }); closeOv(); } else { G.over = 2; closeOv(); } } }, '🏳️ Сдаться'),
         h('button', { class: 'btn', onclick: function () { pickView(); } }, 'Выйти из матча')));
     }
     function doHeal() { if (G && !G.over && !G.P.dead) { if (G.net) netSend({ t: 'heal' }); else castSpell(G.P); } }
@@ -3106,6 +3140,12 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       el.style.overflow = 'hidden';
       el.replaceChildren(home);
       if (AUTH && NET.ok) {
+        api('/api/active', null, function (d) {
+          if (!d || !d.code || !home.isConnected) return;
+          var rb2 = h('div', { class: 'invbn', style: 'position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:7;background:#3a1d1d;border:2px solid #ff8a80;border-radius:14px;padding:8px 12px;display:flex;gap:10px;align-items:center' }, h('span', {}, '⚠️ Ваш бой ещё идёт'),
+            h('button', { class: 'btn primary', style: 'height:32px;padding:0 12px', onclick: function () { netConnect(function () { netSend({ t: 'rejoin', token: AUTH && AUTH.token }); }, function (t) { try { alert(t); } catch (e) {} }); } }, 'Вернуться в бой'));
+          home.appendChild(rb2);
+        });
         var dism = {}, pollT = setInterval(function () {
           if (!home.isConnected) { clearInterval(pollT); return; }
           api('/api/invites', null, function (d) {

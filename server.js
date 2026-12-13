@@ -124,7 +124,13 @@ function award(R) {
 function drop(ws) {
   const R = ws.R, p = ws.P; if (!R || !p) return;
   R.players = R.players.filter(q => q !== p); ws.R = ws.P = null;
-  if (R.started) { const u = R.sim.G().hero.find(x => x.pid === p.id); if (u) u.human = false; if (p.key && R.mode === 'rank' && !R.sim.G().over && !p.afk) ACC.penalty(p.key).catch(() => {}); }
+  if (R.started) {
+    const u = R.sim.G().hero.find(x => x.pid === p.id); if (u) u.human = false;
+    if (p.key && !R.sim.G().over && !p.afk) {
+      R.gone = R.gone || {}; R.gone[p.key] = p; clearTimeout(p.penT);
+      p.penT = setTimeout(() => { if (R.gone && R.gone[p.key] === p) { delete R.gone[p.key]; if (R.mode === 'rank') ACC.penalty(p.key).catch(() => {}); } }, 120000);
+    }
+  }
   if (!R.players.length) { clearInterval(R.timer); clearInterval(R.tick); rooms.delete(R.code); return; }
   if (R.host === p) R.host = R.players[0];
   if (!R.started) roomInfo(R);
@@ -209,6 +215,7 @@ app.post('/api/skin', wrap(async (req, res) => { if (limited(req, 60)) return re
 app.post('/api/pass', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.pass(bearer(req), +((req.body || {}).lv))); }));
 app.get('/api/tourney', wrap(async (req, res) => limited(req, 30) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await ACC.tourney(bearer(req)))));
 app.post('/api/tourney', wrap(async (req, res) => limited(req, 20) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await ACC.tourneyClaim(bearer(req)))));
+app.get('/api/active', wrap(async (req, res) => { const m = await ACC.me(bearer(req)); if (!m) return res.json({}); for (const Q of rooms.values()) if (Q.started && Q.gone && Q.gone[m.key] && Q.sim && !Q.sim.G().over) return res.json({ code: Q.code }); res.json({}); }));
 app.post('/api/buy', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.buy(bearer(req), String((req.body || {}).hero))); }));
 /* ---- панель жалоб: работает только если на сервере задан ADMIN_KEY ---- */
 const ADMIN_KEY = process.env.ADMIN_KEY || '';
@@ -296,7 +303,7 @@ wss.on('connection', ws => {
     if (Date.now() - rt > 1000) { rt = Date.now(); rc = 0; } if (++rc > 150) return; if (raw.length > 2000) return;
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || typeof m.t !== 'string') return;
-    if ((m.t === 'create' || m.t === 'join' || m.t === 'quick') && !ws.R) {
+    if ((m.t === 'create' || m.t === 'join' || m.t === 'quick' || m.t === 'rejoin') && !ws.R) {
       ACC.me(m.token).then(a => { if (!a) return send(ws, { t: 'err', m: 'Войдите в аккаунт', auth: 1 }); if (ws.R) return; m._acc = a; handle(ws, m); }).catch(() => send(ws, { t: 'err', m: 'Ошибка сервера' }));
       return;
     }
@@ -318,6 +325,13 @@ function handle(ws, m) {
         }, 1000);
       }
       addPlayer(Q, ws, m); roomInfo(Q);
+    }
+    else if (m.t === 'rejoin' && !R) {
+      const A = m._acc; let found = null;
+      for (const Q of rooms.values()) if (Q.started && Q.gone && Q.gone[A.key] && Q.sim && !Q.sim.G().over) { found = Q; break; }
+      if (!found) return send(ws, { t: 'err', m: 'Матч уже закончился' });
+      const p = found.gone[A.key]; delete found.gone[A.key]; clearTimeout(p.penT); p.ws = ws; p.act = Date.now(); p.afk = 0; ws.P = p; ws.R = found; found.players.push(p);
+      const u = found.sim.G().hero.find(x => x.pid === p.id); if (u) { u.human = true; send(ws, { t: 'start', me: u.i, team: p.team }); }
     }
     else if (m.t === 'join' && !R) {
       const J = rooms.get(String(m.code || '').toUpperCase());
@@ -349,6 +363,10 @@ function handle(ws, m) {
       const S = R.sim, u = S.G().hero.find(x => x.pid === ws.P.id); if (!u || S.G().over) return;
       if (m.t === 'in') { if (Math.abs(+m.x) > 0.2 || Math.abs(+m.y) > 0.2 || m.a) ws.P.act = Date.now(); const c = v => Math.max(-1.5, Math.min(1.5, +v || 0)); u.inp = { x: c(m.x), y: c(m.y), a: m.a ? 1 : 0 }; }
       else if (!u.dead && m.t === 'skill' && m.i >= 0 && m.i < 3) { var ax = +m.ax, ay = +m.ay, am = Math.hypot(ax, ay); S.castSkill(u, m.i | 0, am > 0.1 && isFinite(am) ? { x: ax / am, y: ay / am } : undefined); }
+      else if (m.t === 'surrender') {
+        const Gs = S.G(); if (Gs.t < 10800) return; R.sur = R.sur || [new Set(), new Set()]; const t = u.team; R.sur[t].add(ws.P.id);
+        const n = R.players.filter(q => q.team === t).length; if (R.sur[t].size * 2 > n) Gs.over = t === 0 ? 2 : 1;
+      }
       else if (m.t === 'heal') S.castSpell(u);
       else if (m.t === 'item') S.useItem(u);
       else if (!u.dead && m.t === 'recall') S.recall(u);
