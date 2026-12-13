@@ -1989,7 +1989,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     var SKINS = [{ n: 'Золотой', b: '#8a6a1c', a: '#ffd54a', price: 800 }, { n: 'Тёмный', b: '#23232e', a: '#8a6ad8', price: 1000 }, { n: 'Ледяной', b: '#3a6f93', a: '#cdf1ff', price: 1200 }, { n: 'Огненный', b: '#8a2a1a', a: '#ff9a2a', price: 1500 }, { n: 'Лесной', b: '#2f5a33', a: '#9be37a', price: 1800 }, { n: 'Королевский', b: '#5a2a7a', a: '#ffe066', price: 2500 }];
     var CURS = null, PMODE = 'classic';
     /* режимы боя: classic — без рейтинга, rank — рейтинговый, brawl — схватка на одной линии, chaos — случайные герои и двойной доход, turbo — быстрая игра */
-    var MODES = { classic: { n: 'Классика', ic: '⚔️', d: '3 на 3, три линии. Без рейтинга.' }, rank: { n: 'Рейтинг', ic: '🏆', d: '3 на 3. Только онлайн, меняет очки ранга.', online: 1 }, brawl: { n: 'Схватка', ic: '🔥', d: 'Одна линия, старт 5 уровня. До 20 убийств или 5 минут.' }, chaos: { n: 'Хаос', ic: '🎲', d: 'Случайные герои, доход ×2.' }, turbo: { n: 'Быстрая игра', ic: '⚡', d: 'Доход ×2, миньоны идут чаще.' } };
+    var MODES = { classic: { n: 'Классика', ic: '⚔️', d: '3 на 3, три линии. Без рейтинга.' }, rank: { n: 'Рейтинг', ic: '🏆', d: '3 на 3. Только онлайн, меняет очки ранга.', online: 1 }, brawl: { n: 'Схватка', ic: '🔥', d: 'Одна линия, старт 5 уровня. До 20 убийств или 5 минут.' }, chaos: { n: 'Хаос', ic: '🎲', d: 'Случайные герои, доход ×2.' }, tutorial: { n: 'Обучение', ic: '🎓', d: 'Короткий бой с ботами с подсказками: движение, атака, умения, лавка.', tut: 1 }, turbo: { n: 'Быстрая игра', ic: '⚡', d: 'Доход ×2, миньоны идут чаще.' } };
     function mmul() { return G.mode === 'turbo' || G.mode === 'chaos' ? 2 : 1; }
     /* эмблемы: уровни 0-10, купленные за кристаллы; a — урон, h — здоровье, s — скорость, v — вампиризм */
     function applyEmb(u, e) {
@@ -2052,7 +2052,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     }
     function init(key, mode) {
       var ks = Object.keys(HEROES);
-      G = { u: [], t: 0, fx: [], tx: [], feed: [], over: 0, mode: MODES[mode] ? mode : 'classic', hk: [0, 0], paused: false, live: false, hcd: 0, tk: [0, 0], twk: [0, 0], resp: [], open: [false, false], endShown: false, pings: [] };
+      G = { u: [], t: 0, fx: [], tx: [], feed: [], over: 0, mode: MODES[mode] && !MODES[mode].tut ? mode : 'classic', hk: [0, 0], paused: false, live: false, hcd: 0, tk: [0, 0], twk: [0, 0], resp: [], open: [false, false], endShown: false, pings: [] };
       function tw(team, lane, f, ord) { var tp = lanePt(lane, f); G.u.push({ k: 'tw', ord: ord, team: team, lane: lane, x: tp.x, y: tp.y, hp: 900, mhp: 900, r: 15, dmg: 32, rng: 92, cd: 70, cdt: 0 }); }
       LANES.forEach(function (lx) { tw(0, lx, .38, 0); tw(0, lx, .26, 1); tw(0, lx, .15, 2); tw(1, lx, .62, 0); tw(1, lx, .74, 1); tw(1, lx, .85, 2); });
       G.u.push({ k: 'base', team: 0, x: BASEP[0].x, y: BASEP[0].y, hp: 2200, mhp: 2200, r: 26 });
@@ -2794,8 +2794,18 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       }
       now.g = G; SFX.prev = now;
     }
+    var TUT = [['Двигайся: тяни левый джойстик', function (P, s) { return Math.hypot(P.x - s.x, P.y - s.y) > 70; }], ['Атакуй: держи кнопку «Атака» рядом с миньоном или врагом', function (P, s) { return (P.cdt || 0) > 0; }],
+      ['Используй умение: нажми одну из круглых кнопок справа, их можно тянуть для прицела', function (P, s) { return (P.cds || []).some(function (c) { return c > 30; }); }], ['Открой «Лавку» вверху и купи предмет за золото', function (P, s) { return P.items.length > 0; }],
+      ['Готово! Дальше ломай башни врага и защищай свою базу. Нажми «Возврат», чтобы вернуться и вылечиться.', null]];
+    function tutTick() {
+      if (!G || G.net || !G.tut) return; var T = G.tut, P = G.P; if (T.i >= TUT.length) return;
+      if (!T.start) T.start = { x: P.x, y: P.y };
+      if (!T.el) { T.el = document.createElement('div'); T.el.style.cssText = 'position:absolute;left:50%;top:44px;transform:translateX(-50%);max-width:70%;text-align:center;background:rgba(20,40,80,.92);border:2px solid #e8c25a;border-radius:12px;padding:8px 14px;color:#fff;z-index:4;font-size:14px;pointer-events:none'; box.appendChild(T.el); }
+      T.el.textContent = '🎓 ' + (T.i + 1) + '/' + TUT.length + '. ' + TUT[T.i][0];
+      if (TUT[T.i][1]) { if (TUT[T.i][1](P, T.start)) { T.i++; T.start = { x: P.x, y: P.y }; } } else if (!T.fin) { T.fin = G.t; } else if (G.t - T.fin > 900) { T.el.remove(); T.i = 99; store.set('tutdone', '1'); }
+    }
     function draw() {
-      sfxTick();
+      sfxTick(); tutTick();
       var P = G.P, z = ZOOM, vw = VW / z, vh = VH / z, px = WH - P.y, py = P.x;
       cam.w = vw; cam.h = vh;
       cam.x = vw >= LW ? (LW - vw) / 2 : clamp(px - vw / 2, 0, LW - vw);
@@ -3207,7 +3217,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       g = cv.getContext('2d');
       cv.addEventListener('pointerdown', function (e) { if (e.pointerType === 'mouse') atkHeld = true; });
       ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (n) { cv.addEventListener(n, function (e) { if (e.pointerType === 'mouse') atkHeld = false; }); });
-      if (net) netInit(); else { if (PMODE === 'chaos') { var ak = Object.keys(HEROES); k = ak[Math.floor(Math.random() * ak.length)]; } init(k, PMODE); G.P.spell = store.get('spell', 'heal'); applyEmb(G.P, SV.emb); applyTal(G.P, SV.tal); G.P.skn = SV.skin + 1; feed('Разрушайте башни: вражеская база справа'); if (SV.games < 3) { feed('Умения открываются на уровнях 1, 2 и 4'); feed('Лавка вверху справа: покупайте предметы за золото'); feed('Джойстик слева, Атака справа'); } }
+      if (net) netInit(); else { if (PMODE === 'chaos') { var ak = Object.keys(HEROES); k = ak[Math.floor(Math.random() * ak.length)]; } init(k, PMODE); if (MODES[PMODE] && MODES[PMODE].tut) G.tut = { i: 0 }; G.P.spell = store.get('spell', 'heal'); applyEmb(G.P, SV.emb); applyTal(G.P, SV.tal); G.P.skn = SV.skin + 1; feed('Разрушайте башни: вражеская база справа'); if (SV.games < 3) { feed('Умения открываются на уровнях 1, 2 и 4'); feed('Лавка вверху справа: покупайте предметы за золото'); feed('Джойстик слева, Атака справа'); } }
       knob = h('div', { style: 'position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:rgba(255,255,255,.8);box-shadow:0 2px 6px rgba(0,0,0,.4);pointer-events:none' });
       joy = h('div', { 'aria-label': 'Джойстик', style: 'position:absolute;left:18px;bottom:16px;width:120px;height:120px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(18,24,34,.42);touch-action:none' }, knob);
       joy.addEventListener('pointerdown', function (e) { joyOn = true; try { joy.setPointerCapture(e.pointerId); } catch (x) {} jmove(e); });
