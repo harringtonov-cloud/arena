@@ -2298,6 +2298,18 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       u.x = clamp(u.x + vx * s, 12, WW - 12); u.y = clamp(u.y + vy * s, 12, WH - 12);
       if ((atkHeld || keys[' ']) && u.cdt <= 0) { var t = nearest(u, u.rng); if (t) { u.fv = norm(t.x - u.x, t.y - u.y); attack(u, t); } }
     }
+    /* облака: наступил на облако у базы — быстро доехал до первой башни линии. Урон и оглушение сбивают поездку */
+    var CLOUDS = [];
+    LANES.forEach(function (ln) { [[0, 0.08, 0.3], [1, 0.92, 0.7]].forEach(function (q) { CLOUDS.push({ team: q[0], p: lanePt(ln, q[1]), to: lanePt(ln, q[2]) }); }); });
+    function cloudStep(u) {
+      var c = u.cld, dx = c.tx - u.x, dy = c.ty - u.y, d = Math.hypot(dx, dy);
+      if (u.hp < c.hp - 0.01 || u.stn > 0 || d < 7) { u.cld = null; u.cldCd = 240; return; }
+      c.hp = u.hp; u.x += dx / d * 4.5; u.y += dy / d * 4.5; u.face = dx < 0 ? -1 : 1;
+    }
+    function padCheck(u) {
+      if (u.cldCd > 0) { u.cldCd--; return; }
+      for (var i = 0; i < CLOUDS.length; i++) { var q = CLOUDS[i]; if (q.team === u.team && Math.hypot(u.x - q.p.x, u.y - q.p.y) < 20 && Math.hypot(u.x - q.to.x, u.y - q.to.y) > 60) { u.cld = { tx: q.to.x, ty: q.to.y, hp: u.hp }; fx({ k: 'ring', x: u.x, y: u.y, r: 26, life: 14, c: '#ffffff' }); return; } }
+    }
     function act(u) {
       if (u.gone) return;
       if (u.cdt > 0) u.cdt--;
@@ -2313,7 +2325,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         }
         if (u.dead) { u.rs--; if (u.rs <= 0) { u.dead = false; dropBuf(u); u.hp = u.mhp; var q0 = spawnAt(u.team, u.lane); u.x = q0.x; u.y = q0.y; u.wp = u.team ? LP[u.lane].length - 2 : 1; } return; }
         if (D(u, BASEP[u.team]) < 130) u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.03 / 60);
-        if (u.stn > 0) { u.stn--; return; }
+        if (u.stn > 0) { u.stn--; u.cld = null; return; }
+        if (u.cld) { cloudStep(u); return; } padCheck(u);
         if (u === G.P) playerAct(u); else ai(u);
         return;
       }
@@ -2421,6 +2434,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         for (var kb = 0; kb < BUSH.length; kb++) if (Math.hypot(x - (WH - BUSH[kb].y), y - BUSH[kb].x) < 62) return false;
         return farFromLane(x, y, dl);
       }
+      /* облака */
+      CLOUDS.forEach(function (q) { var cx = WH - q.p.y, cy = q.p.x; ell(b, cx, cy + 4, 30, 15, q.team ? 'rgba(255,120,120,.28)' : 'rgba(120,170,255,.3)'); [[-12, 2, 11], [0, -3, 14], [12, 2, 11], [-4, 5, 10], [6, 5, 10]].forEach(function (o) { ell(b, cx + o[0], cy + o[1], o[2], o[2] * .7, 'rgba(255,255,255,.95)'); }); });
       /* кусты */
       BUSH.forEach(function (q, qi) {
         var bx0 = WH - q.y, by0 = q.x, k2;
@@ -2664,7 +2679,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         ell(c, 0, 0, 12, 4.5, 'rgba(0,0,0,.25)');
         if (u.buff > 0) { c.strokeStyle = '#ffb02e'; c.lineWidth = 2.5; c.beginPath(); c.ellipse(0, 0, 18, 7, 0, 0, 7); c.stroke(); }
         if (u.hid) c.globalAlpha = .5;
-        c.save(); c.scale(u.face, 1); CURS = u.skn ? SKINS[u.skn - 1] : null; drawHero(c, u.key, u.team, u.ph, mv, at); CURS = null; c.restore();
+        c.save(); if (u.cld) { ell(c, 0, 4, 20, 8, 'rgba(255,255,255,.9)'); ell(c, -9, 1, 11, 7, 'rgba(255,255,255,.95)'); ell(c, 9, 1, 11, 7, 'rgba(255,255,255,.95)'); c.translate(0, -7); }
+        c.scale(u.face, 1); CURS = u.skn ? SKINS[u.skn - 1] : null; drawHero(c, u.key, u.team, u.ph, mv, at); CURS = null; c.restore();
         c.globalAlpha = 1; c.restore();
       } else if (u.k === 'm') {
         if (u.lord) { TOP = 108; ell(c, 0, 0, 26, 8, 'rgba(0,0,0,.28)'); c.save(); c.scale(u.face, 1); drawLord(c, u.team, u.ph, mv, at); c.restore(); } else if (u.siege) { TOP = 40; ell(c, 0, 0, 11, 3.6, 'rgba(0,0,0,.28)'); c.save(); c.scale(u.face * 1.5, 1.5); drawMinion(c, u.team, u.ph, mv, at); c.restore(); c.strokeStyle = '#ffb04a'; c.lineWidth = 2; c.beginPath(); c.ellipse(0, 0, 12, 4, 0, 0, 7); c.stroke(); } else { TOP = 28; ell(c, 0, 0, 7, 2.6, 'rgba(0,0,0,.25)'); c.save(); c.scale(u.face, 1); drawMinion(c, u.team, u.ph, mv, at); c.restore(); }
@@ -3250,7 +3266,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         var pa = o.pa, ph = o.pht;
         Object.assign(o, d); o.items = d.it || o.items || [];
         o.x = fl ? WW - x : x; o.y = fl ? WH - y : y;
-        if (d.a && !pa) o.atkt = 10; o.pa = d.a; if (d.ht && !ph) o.hit = 4; o.pht = d.ht; o.slow = d.slow ? 1 : 0; o.hid = d.hid ? 1 : 0; o.skn = d.sn || 0; o.siege = d.sg ? 1 : 0; o.pas = d.ps || ''; o.act = d.ac || null; o.gone = false;
+        if (d.a && !pa) o.atkt = 10; o.pa = d.a; if (d.ht && !ph) o.hit = 4; o.pht = d.ht; o.slow = d.slow ? 1 : 0; o.hid = d.hid ? 1 : 0; o.cld = d.cl ? { tx: 0, ty: 0, hp: 0 } : null; o.skn = d.sn || 0; o.siege = d.sg ? 1 : 0; o.pas = d.ps || ''; o.act = d.ac || null; o.gone = false;
         list.push(o); if (d.k === 'h') heroes.push(o);
       });
       G.u = list; G.hero = heroes; G.t = S.T; G.tk = S.tk; G.twk = S.twk; G.open = S.open; G.over = S.o;
