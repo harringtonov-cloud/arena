@@ -25,6 +25,8 @@ const until = async (f, ms = 5000) => { const t = Date.now(); while (!f()) { if 
   assert(A.save.deals && A.save.deals.length === 4, 'предложения дня');
   assert((await post('/api/chest', {}, A.token)).err, 'сундук без кристаллов');
   assert((await post('/api/emblem', { k: 'a' }, A.token)).err, 'эмблема без кристаллов');
+  const tl = await post('/api/talent', { t: 0, i: 1 }, A.token); assert(tl.save && tl.save.tal[0] === 1, 'талант 1 яруса');
+  assert((await post('/api/talent', { t: 2, i: 0 }, A.token)).err, 'ярус закрыт');
 
   // друзья
   assert.equal((await post('/api/friend', { op: 'add', name: 'Борис' }, A.token)).outgoing.length, 1);
