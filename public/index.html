@@ -1952,7 +1952,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         cb(d || { err: 'Нет ответа' });
       }).catch(function () { cb({ err: 'Нет связи с сервером' }); });
     }
-    function setSave(d) { if (!d) return; SV.cry = +d.cry || 0; SV.own = d.own || ['tarn']; SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.hist = Array.isArray(d.hist) ? d.hist : []; SV.synced = 1; }
+    function setSave(d) { if (!d) return; SV.cry = +d.cry || 0; SV.own = d.own || ['tarn']; SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.hist = Array.isArray(d.hist) ? d.hist : []; SV.rp = +d.rp || 0; SV.ev = d.ev || null; SV.synced = 1; }
     function logout() { AUTH = null; store.set('arena-auth', null); SV.synced = 0; SV.cry = 0; SV.own = ['tarn']; SV.games = 0; SV.wins = 0; if (!G || !G.live) pickView(); }
     function loadSave() { if (AUTH) return; try { var d = store.get('arena3', null); if (d && typeof d === 'object') { SV.cry = Math.max(0, +d.cry || 0); SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.own = (Array.isArray(d.own) ? d.own : []).filter(function (k) { return HEROES[k]; }); } } catch (e) {} if (SV.own.indexOf('bront') < 0) SV.own.push('bront'); }
     function writeSave() { if (AUTH) return; try { store.set('arena3', SV); } catch (e) {} }
@@ -2920,7 +2920,23 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       var side = [];
       if (AUTH && NET.ok) side.push(ico('👥', 'Друзья', function () { friendsView(''); }));
       if (NET.ok) side.push(ico('🏆', 'Топ', function () { topView(); }));
+      if (AUTH && NET.ok) side.push(ico('🎉', 'Ивенты', function () { eventsView(); }));
       side.push(ico('📊', 'Профиль', function () { profileView(); }));
+      var evOv = null;
+      function eventsView() {
+        if (evOv) evOv.remove();
+        var E = (SV.ev || {}), L = E.login || { rw: [], day: 1 }, Q = E.q || { list: [], c: [], g: 0, w: 0 };
+        function claim(id) { api('/api/claim', { id: id }, function (d) { if (d.save) { setSave(d.save); } eventsView(); }); }
+        var ov = h('div', { style: 'position:absolute;inset:0;background:rgba(5,10,25,.92);z-index:6;overflow:auto;padding:12px 14px;box-sizing:border-box' },
+          h('div', { style: 'display:flex;justify-content:space-between;align-items:center' }, h('b', { style: 'font-size:20px' }, '🎉 Ивенты'), h('button', { style: 'background:none;border:0;color:#fff;font-size:28px', onclick: function () { pickView(); } }, '✕')),
+          E.wk ? h('div', { class: 'card', style: 'margin:8px 0;border-color:#e8c25a' }, h('b', {}, '🔥 Выходные: ×2 кристаллов'), h('div', { class: 'note-p', style: 'margin:2px 0 0' }, 'В субботу и воскресенье награда за бои вдвое больше.')) : h('div', { class: 'card', style: 'margin:8px 0' }, h('b', {}, '🔥 Выходные ×2'), h('div', { class: 'note-p', style: 'margin:2px 0 0' }, 'Каждую субботу и воскресенье награда за бои удваивается.')),
+          h('div', { class: 'card', style: 'margin-bottom:8px' }, h('b', {}, '📅 Награда за вход (7 дней)'),
+            h('div', { style: 'display:flex;gap:6px;margin:8px 0;flex-wrap:wrap' }, (L.rw || []).map(function (r, i) { var cur = i + 1 === L.day; return h('div', { style: 'min-width:62px;text-align:center;padding:6px 4px;border-radius:10px;border:1px solid ' + (cur ? '#e8c25a' : '#456') + ';background:' + (cur ? '#3b5a8f' : 'rgba(255,255,255,.05)') }, h('div', { style: 'font-size:11px;opacity:.7' }, 'День ' + (i + 1)), h('div', { style: 'font-weight:700' }, '💎 ' + r)); })),
+            AUTH ? h('button', { class: 'btn primary', style: L.can ? '' : 'opacity:.5', onclick: function () { if (L.can) claim('login'); } }, L.can ? 'Забрать награду дня' : 'Получено. Завтра новая') : h('div', { class: 'note-p' }, 'Войдите в аккаунт, чтобы получать награды.')),
+          h('div', { class: 'card' }, h('b', {}, '🎯 Задания дня'),
+            (Q.list || []).map(function (t, i) { var v = Math.min(Q[t.k] || 0, t.n), done = v >= t.n, got = (Q.c || [])[i]; return h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px' }, h('span', {}, (t.k === 'g' ? 'Сыграть боёв: ' : 'Победить: ') + t.n + '  (' + v + '/' + t.n + ')'), AUTH ? h('button', { class: 'btn' + (done && !got ? ' primary' : ''), style: 'height:34px;padding:0 12px;opacity:' + (done && !got ? 1 : 0.5), onclick: function () { if (done && !got) claim('q' + i); } }, got ? 'Получено' : '💎 ' + t.r) : null); })));
+        evOv = ov; home.appendChild(ov);
+      }
       function modeSheet() {
         var ov = h('div', { style: 'position:absolute;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:5' }, h('div', { style: 'display:flex;gap:12px;align-items:stretch' },
           [['⚡', 'Быстрый бой', 'Онлайн 3 на 3', function () { onlineView(); }, NET.ok && AUTH], ['🏠', 'Комната', 'С друзьями по коду', function () { onlineView(); }, NET.ok && AUTH], ['🤖', 'С ботами', 'Тренировка', function () { start(k); }, true]].filter(function (m) { return m[4]; }).map(function (m) { return h('button', { style: 'width:150px;height:170px;border-radius:16px;border:2px solid #e8c25a;background:linear-gradient(#2c4570,#15233c);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font:600 16px inherit', onclick: m[3] }, h('span', { style: 'font-size:42px' }, m[0]), m[1], h('span', { style: 'font-size:12px;opacity:.7;font-weight:400' }, m[2])); })),

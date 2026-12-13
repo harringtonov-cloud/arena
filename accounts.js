@@ -70,7 +70,12 @@ module.exports = function (cfg) {
       return body.slice(0, i);
     } catch (e) { return null; }
   }
-  const pub = a => ({ cry: a.save.cry, own: ['tarn'].concat((a.save.own || []).filter(k => k !== 'tarn' && cfg.priceOf(k) != null)), games: a.save.games, wins: a.save.wins, rp: Math.max(0, a.save.rp | 0), hist: Array.isArray(a.save.hist) ? a.save.hist : [] });
+  const dayOf = (t, off) => new Date((t || Date.now()) + 5 * 3600e3 + (off || 0) * 864e5).toISOString().slice(0, 10);
+  const weekend = () => { const d = new Date(Date.now() + 5 * 3600e3).getUTCDay(); return d === 0 || d === 6; };
+  const LOGIN = [100, 150, 200, 250, 300, 400, 600], QUESTS = [{ k: 'g', n: 3, r: 150 }, { k: 'w', n: 1, r: 200 }, { k: 'w', n: 3, r: 400 }];
+  function qroll(s) { const d = dayOf(); if (!s.q || s.q.d !== d) s.q = { d: d, g: 0, w: 0, c: [0, 0, 0] }; return s.q; }
+  function evOf(s) { const q = qroll(s), dl = s.dl || {}, today = dayOf(), nextS = dl.d === today ? dl.s : (dl.d === dayOf(0, -1) ? (dl.s | 0) + 1 : 1); return { wk: weekend(), login: { can: dl.d !== today, day: ((nextS - 1) % 7) + 1, streak: dl.d === today ? dl.s : (dl.d === dayOf(0, -1) ? dl.s : 0), rw: LOGIN }, q: { g: q.g, w: q.w, c: q.c, list: QUESTS } }; }
+  const pub = a => ({ ev: evOf(a.save), cry: a.save.cry, own: ['tarn'].concat((a.save.own || []).filter(k => k !== 'tarn' && cfg.priceOf(k) != null)), games: a.save.games, wins: a.save.wins, rp: Math.max(0, a.save.rp | 0), hist: Array.isArray(a.save.hist) ? a.save.hist : [] });
 
   async function auth(mode, name, pass) {
     const key = keyOf(name);
@@ -112,12 +117,26 @@ module.exports = function (cfg) {
     const s = m.acc.save, now = Date.now();
     if (now - (m.acc.last || 0) < 90000) return { save: pub(m.acc), note: 'Слишком часто' };
     gain = Math.max(0, Math.min(700, Math.floor(+gain || 0)));
+    if (weekend()) gain *= 2; const q0 = qroll(s); q0.g++; if (win) q0.w++;
     s.cry += gain; s.games++; if (win) s.wins++; addHist(s, gain, win, extra); m.acc.last = now; await put(m.key, m.acc); return { save: pub(m.acc), gain: gain };
   }
   /* онлайн-бой: награду считает сервер */
   async function grant(key, gain, win, extra) {
     const a = await get(key); if (!a) return null;
+    if (weekend()) gain *= 2; const q0 = qroll(a.save); q0.g++; if (win) q0.w++;
     a.save.cry += gain; a.save.games++; if (win) a.save.wins++; a.save.rp = Math.max(0, (a.save.rp | 0) + (win ? 25 : -15)); addHist(a.save, gain, win, extra); a.last = Date.now(); await put(key, a); return pub(a);
+  }
+  async function claim(tok, id) {
+    const m = await me(tok); if (!m) return { err: 'auth' };
+    const s = m.acc.save, q = qroll(s), today = dayOf();
+    if (id === 'login') {
+      const dl = s.dl || {}; if (dl.d === today) return { err: 'Уже получено сегодня' };
+      const st = dl.d === dayOf(0, -1) ? (dl.s | 0) + 1 : 1; s.dl = { d: today, s: st }; s.cry += LOGIN[(st - 1) % 7];
+    } else if (/^q[0-2]$/.test(id)) {
+      const i = +id[1], Q = QUESTS[i]; if (q.c[i]) return { err: 'Уже получено' }; if (q[Q.k] < Q.n) return { err: 'Задание не выполнено' };
+      q.c[i] = 1; s.cry += Q.r;
+    } else return { err: 'Нет такой награды' };
+    await put(m.key, m.acc); return { save: pub(m.acc) };
   }
   async function penalty(key) { const a = await get(key); if (!a) return; a.save.rp = Math.max(0, (a.save.rp | 0) - 20); await put(key, a); }
   let topC = { at: 0, v: [] };
@@ -127,5 +146,5 @@ module.exports = function (cfg) {
     topC = { at: Date.now(), v: L.filter(x => x.data && x.data.save && x.data.disp && (x.data.save.rp | 0) > 0).map(x => ({ n: x.data.disp, rp: x.data.save.rp | 0, w: x.data.save.wins | 0 })).sort((a, b) => b.rp - a.rp).slice(0, 20) };
     return topC.v;
   }
-  return { penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
+  return { claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
 };

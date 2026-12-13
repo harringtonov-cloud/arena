@@ -148,6 +148,7 @@ app.get('/api/top', wrap(async (req, res) => res.json({ top: await ACC.top() }))
 app.get('/api/social', wrap(async (req, res) => limited(req, 40) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await SOC.get(bearer(req)))));
 app.post('/api/friend', wrap(async (req, res) => { if (limited(req, 40)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await SOC.act(bearer(req), String(b.op), b.name)); }));
 app.post('/api/report', wrap(async (req, res) => { if (limited(req, 20)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await SOC.report(bearer(req), b.name, String(b.reason), b.text)); }));
+app.post('/api/claim', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.claim(bearer(req), String((req.body || {}).id || ''))); }));
 app.post('/api/buy', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.buy(bearer(req), String((req.body || {}).hero))); }));
 /* ---- панель жалоб: работает только если на сервере задан ADMIN_KEY ---- */
 const ADMIN_KEY = process.env.ADMIN_KEY || '';

@@ -18,6 +18,10 @@ const until = async (f, ms = 5000) => { const t = Date.now(); while (!f()) { if 
   for (let i = 0; i < 100; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch (e) {} await sleep(100); }
   const A = await post('/api/auth', { mode: 'reg', name: 'Анна', pass: 'secret1' }), B = await post('/api/auth', { mode: 'reg', name: 'Борис', pass: 'secret2' }), C = await post('/api/auth', { mode: 'reg', name: 'Вера', pass: 'secret3' });
   assert(A.token && B.token && C.token, 'регистрация');
+  // ивенты: награда за вход раз в день, задания без выполнения не выдаются
+  const cl = await post('/api/claim', { id: 'login' }, A.token); assert(cl.save && cl.save.cry === 100, 'награда за вход');
+  assert((await post('/api/claim', { id: 'login' }, A.token)).err, 'награда за вход только раз в день');
+  assert((await post('/api/claim', { id: 'q1' }, A.token)).err, 'задание не выполнено');
 
   // друзья
   assert.equal((await post('/api/friend', { op: 'add', name: 'Борис' }, A.token)).outgoing.length, 1);
