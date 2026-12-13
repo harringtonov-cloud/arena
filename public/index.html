@@ -1952,7 +1952,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         cb(d || { err: 'Нет ответа' });
       }).catch(function () { cb({ err: 'Нет связи с сервером' }); });
     }
-    function setSave(d) { if (!d) return; SV.cry = +d.cry || 0; SV.own = d.own || ['tarn']; SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.hist = Array.isArray(d.hist) ? d.hist : []; SV.rp = +d.rp || 0; SV.ev = d.ev || null; SV.synced = 1; }
+    function setSave(d) { if (!d) return; SV.cry = +d.cry || 0; SV.own = d.own || ['tarn']; SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.hist = Array.isArray(d.hist) ? d.hist : []; SV.rp = +d.rp || 0; SV.ev = d.ev || null; SV.deals = d.deals || []; SV.synced = 1; }
     function logout() { AUTH = null; store.set('arena-auth', null); SV.synced = 0; SV.cry = 0; SV.own = ['tarn']; SV.games = 0; SV.wins = 0; if (!G || !G.live) pickView(); }
     function loadSave() { if (AUTH) return; try { var d = store.get('arena3', null); if (d && typeof d === 'object') { SV.cry = Math.max(0, +d.cry || 0); SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.own = (Array.isArray(d.own) ? d.own : []).filter(function (k) { return HEROES[k]; }); } } catch (e) {} if (SV.own.indexOf('bront') < 0) SV.own.push('bront'); }
     function writeSave() { if (AUTH) return; try { store.set('arena3', SV); } catch (e) {} }
@@ -2841,11 +2841,11 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       try { var C = HEROES[k]; if (SV.own.indexOf(k) > -1 || SV.cry < C.price) return false; SV.cry -= C.price; SV.own.push(k); writeSave(); return true; } catch (e) { return false; }
     }
     function heroCard(k) {
-      var C = HEROES[k], own = SV.own.indexOf(k) > -1 || C.price === 0, can = SV.cry >= C.price, pt = portrait(k);
+      var C = HEROES[k], own = SV.own.indexOf(k) > -1 || C.price === 0, dl = (SV.deals || []).indexOf(k) > -1, price = dl ? Math.floor(C.price * 0.7) : C.price, can = SV.cry >= price, pt = portrait(k);
       var wrap = h('div', { style: 'position:relative;flex:none;width:90px;height:110px' }, pt);
       if (!own) { pt.style.filter = 'grayscale(1) brightness(.55)'; wrap.appendChild(h('div', { style: 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:30px' }, '🔒')); }
       var act = own ? h('span', { style: 'display:flex;gap:8px' }, h('button', { class: 'btn' + (curHero() === k ? ' primary' : ''), style: 'height:38px;padding:0 14px', onclick: function () { store.set('selhero', k); pickView(); } }, curHero() === k ? '✓ Выбран' : 'Выбрать'), h('button', { class: 'btn', style: 'height:38px;padding:0 14px', onclick: function () { store.set('selhero', k); start(k); } }, 'Играть'))
-        : h('button', { class: 'btn', style: 'height:38px;padding:0 14px;opacity:' + (can ? 1 : 0.5), onclick: function () { if (AUTH) { act.textContent = '…'; api('/api/buy', { hero: k }, function (d) { if (d.save) { setSave(d.save); heroesView(); } else act.textContent = d.err || 'Ошибка'; }); return; } if (buyHero(k)) heroesView(); else { try { act.textContent = 'Не хватает ' + (C.price - SV.cry); } catch (e) {} } } }, 'Купить · ' + C.price + ' 💎');
+        : h('button', { class: 'btn', style: 'height:38px;padding:0 14px;opacity:' + (can ? 1 : 0.5), onclick: function () { if (AUTH) { act.textContent = '…'; api('/api/buy', { hero: k }, function (d) { if (d.save) { setSave(d.save); heroesView(); } else act.textContent = d.err || 'Ошибка'; }); return; } if (buyHero(k)) heroesView(); else { try { act.textContent = 'Не хватает ' + (C.price - SV.cry); } catch (e) {} } } }, 'Купить · ' + price + ' 💎' + (dl ? ' (−30%)' : ''));
       return h('div', { class: 'card', style: 'display:flex;flex-direction:row;gap:12px;align-items:center;text-align:left' }, wrap,
         h('span', { style: 'display:flex;flex-direction:column;gap:5px;min-width:0;flex:1' },
           h('b', {}, C.n, h('span', { style: 'margin-left:8px;font-size:12px;padding:2px 8px;border-radius:9px;color:#fff;background:' + (ROLES[C.role] || '#667') }, C.role)),
@@ -2922,6 +2922,22 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       if (NET.ok) side.push(ico('🏆', 'Топ', function () { topView(); }));
       if (AUTH && NET.ok) side.push(ico('🎉', 'Ивенты', function () { eventsView(); }));
       side.push(ico('📊', 'Профиль', function () { profileView(); }));
+      function shopView() {
+        var res = h('div', { style: 'min-height:24px;color:#ffe9a8;font-weight:700;margin-top:6px' }, '');
+        function dealCard(k) { var C = HEROES[k]; if (!C) return null; var own = SV.own.indexOf(k) > -1, np = Math.floor(C.price * 0.7), pt = portrait(k); pt.style.cssText = 'width:70px;height:86px;border-radius:12px';
+          return h('div', { style: 'width:120px;text-align:center;padding:8px;border-radius:14px;border:1px solid #e8c25a;background:rgba(255,255,255,.06);display:flex;flex-direction:column;align-items:center;gap:4px' }, pt, h('b', {}, C.n), h('span', { style: 'font-size:11px;opacity:.7' }, C.role),
+            own ? h('span', { style: 'opacity:.6;font-size:13px' }, 'Уже есть') : h('button', { class: 'btn primary', style: 'height:32px;padding:0 8px;font-size:13px', onclick: function () { api('/api/buy', { hero: k }, function (d) { if (d.save) { setSave(d.save); shopView(); } else res.textContent = d.err || 'Ошибка'; }); } }, h('s', { style: 'opacity:.6;margin-right:4px' }, C.price), '💎 ' + np)); }
+        if (evOv) evOv.remove();
+        var ov = h('div', { style: 'position:absolute;inset:0;background:rgba(5,10,25,.94);z-index:6;overflow:auto;padding:12px 14px;box-sizing:border-box' },
+          h('div', { style: 'display:flex;justify-content:space-between;align-items:center' }, h('b', { style: 'font-size:20px' }, '🛒 Магазин  ·  💎 ' + SV.cry), h('button', { style: 'background:none;border:0;color:#fff;font-size:28px', onclick: function () { pickView(); } }, '✕')),
+          h('div', { style: 'margin:10px 0 4px;font-weight:700' }, '🏷️ Предложения дня (−30%)'),
+          h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, (SV.deals || []).map(dealCard).filter(Boolean)),
+          h('div', { class: 'card', style: 'margin-top:14px' }, h('b', {}, '🎁 Сундук героя'), h('div', { class: 'note-p', style: 'margin:4px 0 8px' }, 'За 500 💎 откроется случайный герой, которого у вас ещё нет.'),
+            AUTH ? h('button', { class: 'btn primary', onclick: function () { api('/api/chest', {}, function (d) { if (d.save) { if (d.hero) SV.lastChest = d.hero; setSave(d.save); shopView(); } else res.textContent = d.err || 'Ошибка'; }); } }, 'Открыть · 500 💎') : h('div', { class: 'note-p' }, 'Войдите в аккаунт.'),
+            SV.lastChest && HEROES[SV.lastChest] ? h('div', { style: 'margin-top:8px;color:#ffe9a8;font-weight:700' }, '🎉 Выпал герой: ' + HEROES[SV.lastChest].n + ' (' + HEROES[SV.lastChest].role + ')') : null, res),
+          h('button', { class: 'btn', style: 'margin-top:12px', onclick: function () { heroesView(); } }, 'Все герои'));
+        evOv = ov; home.appendChild(ov);
+      }
       var evOv = null;
       function eventsView() {
         if (evOv) evOv.remove();
@@ -2950,7 +2966,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         h('div', { style: 'position:absolute;left:50%;top:50%;transform:translate(-50%,-58%);text-align:center' }, pt,
           h('div', { style: 'margin-top:-6px;font-size:20px;font-weight:800;text-shadow:0 2px 6px #000' }, C.n), h('div', { style: 'font-size:12px;color:#ffe9a8' }, C.role)),
         h('div', { style: 'position:absolute;left:10px;bottom:10px;display:flex;gap:10px;align-items:flex-end' },
-          ico('🦸', 'Герои', function () { heroesView(); }),
+          ico('🦸', 'Герои', function () { heroesView(); }), AUTH && NET.ok ? ico('🛒', 'Магазин', function () { shopView(); }) : null,
           h('div', { style: 'display:flex;flex-direction:column;gap:4px' }, h('div', { style: 'font-size:11px;opacity:.7' }, 'Заклинание'), h('div', { style: 'display:flex;gap:4px' }, Object.keys(SPELLS).map(function (q) { return h('button', { style: 'height:32px;padding:0 9px;border-radius:9px;font-size:12px;color:#fff;border:1px solid ' + (sp === q ? '#e8c25a' : '#4b648f') + ';background:' + (sp === q ? '#3b5a8f' : 'rgba(0,0,0,.4)'), onclick: function () { store.set('spell', q); pickView(); } }, SPELLS[q].n); })))),
         h('button', { style: 'position:absolute;right:14px;bottom:14px;width:200px;height:64px;border-radius:14px;border:2px solid #fff3c4;background:linear-gradient(#ffd966,#d9962a);color:#4a2c00;font:900 26px inherit;letter-spacing:1px;box-shadow:0 4px 14px rgba(0,0,0,.5)', onclick: modeSheet }, 'ИГРАТЬ'));
       el.style.overflow = 'hidden';

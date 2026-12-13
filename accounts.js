@@ -75,7 +75,18 @@ module.exports = function (cfg) {
   const LOGIN = [100, 150, 200, 250, 300, 400, 600], QUESTS = [{ k: 'g', n: 3, r: 150 }, { k: 'w', n: 1, r: 200 }, { k: 'w', n: 3, r: 400 }];
   function qroll(s) { const d = dayOf(); if (!s.q || s.q.d !== d) s.q = { d: d, g: 0, w: 0, c: [0, 0, 0] }; return s.q; }
   function evOf(s) { const q = qroll(s), dl = s.dl || {}, today = dayOf(), nextS = dl.d === today ? dl.s : (dl.d === dayOf(0, -1) ? (dl.s | 0) + 1 : 1); return { wk: weekend(), login: { can: dl.d !== today, day: ((nextS - 1) % 7) + 1, streak: dl.d === today ? dl.s : (dl.d === dayOf(0, -1) ? dl.s : 0), rw: LOGIN }, q: { g: q.g, w: q.w, c: q.c, list: QUESTS } }; }
-  const pub = a => ({ ev: evOf(a.save), cry: a.save.cry, own: ['tarn'].concat((a.save.own || []).filter(k => k !== 'tarn' && cfg.priceOf(k) != null)), games: a.save.games, wins: a.save.wins, rp: Math.max(0, a.save.rp | 0), hist: Array.isArray(a.save.hist) ? a.save.hist : [] });
+  function dealKeys() {
+    const all = cfg.keys().filter(k => k !== 'tarn'), d = dayOf(); let x = 7; for (const c of d) x = (x * 31 + c.charCodeAt(0)) % 2147483647;
+    const out = []; while (out.length < 4) { x = (x * 48271) % 2147483647; const k = all[x % all.length]; if (!out.includes(k)) out.push(k); } return out;
+  }
+  async function chest(tok) {
+    const m = await me(tok); if (!m) return { err: 'auth' }; const s = m.acc.save, COST = 500;
+    if (s.cry < COST) return { err: 'Нужно 500 кристаллов' };
+    const left = cfg.keys().filter(k => k !== 'tarn' && !(s.own || []).includes(k)); s.cry -= COST; let hero = null;
+    if (left.length) { hero = left[Math.floor(Math.random() * left.length)]; s.own.push(hero); } else s.cry += 300;
+    await put(m.key, m.acc); return { save: pub(m.acc), hero: hero };
+  }
+  const pub = a => ({ deals: dealKeys(), ev: evOf(a.save), cry: a.save.cry, own: ['tarn'].concat((a.save.own || []).filter(k => k !== 'tarn' && cfg.priceOf(k) != null)), games: a.save.games, wins: a.save.wins, rp: Math.max(0, a.save.rp | 0), hist: Array.isArray(a.save.hist) ? a.save.hist : [] });
 
   async function auth(mode, name, pass) {
     const key = keyOf(name);
@@ -100,7 +111,8 @@ module.exports = function (cfg) {
 
   async function buy(tok, hero) {
     const m = await me(tok); if (!m) return { err: 'auth' };
-    const price = cfg.priceOf(hero); if (price == null) return { err: 'Нет такого героя' };
+    let price = cfg.priceOf(hero); if (price == null) return { err: 'Нет такого героя' };
+    if (dealKeys().includes(hero)) price = Math.floor(price * 0.7);
     const s = m.acc.save;
     if (s.own.includes(hero)) return { save: pub(m.acc) };
     if (s.cry < price) return { err: 'Не хватает кристаллов' };
@@ -146,5 +158,5 @@ module.exports = function (cfg) {
     topC = { at: Date.now(), v: L.filter(x => x.data && x.data.save && x.data.disp && (x.data.save.rp | 0) > 0).map(x => ({ n: x.data.disp, rp: x.data.save.rp | 0, w: x.data.save.wins | 0 })).sort((a, b) => b.rp - a.rp).slice(0, 20) };
     return topC.v;
   }
-  return { claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
+  return { chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
 };

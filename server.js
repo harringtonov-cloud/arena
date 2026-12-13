@@ -62,7 +62,7 @@ const mkSim = new Function('rand', 'store', SRC + `
 `);
 const noStore = { get: (k, d) => d, set() {} }, rnd = n => Math.floor(Math.random() * n);
 const HERO_DEF = mkSim(rnd, noStore).HEROES, KEYS = Object.keys(HERO_DEF);
-const ACC = require('./accounts')({ dir: __dirname, priceOf: k => (HERO_DEF[k] ? HERO_DEF[k].price || 0 : null) });
+const ACC = require('./accounts')({ dir: __dirname, priceOf: k => (HERO_DEF[k] ? HERO_DEF[k].price || 0 : null), keys: () => KEYS });
 
 const rooms = new Map();
 const onlineOf = key => { for (const R of rooms.values()) if (R.players.some(p => p.key === key)) return { room: R.started ? null : R.code }; return null; };
@@ -149,6 +149,7 @@ app.get('/api/social', wrap(async (req, res) => limited(req, 40) ? res.status(42
 app.post('/api/friend', wrap(async (req, res) => { if (limited(req, 40)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await SOC.act(bearer(req), String(b.op), b.name)); }));
 app.post('/api/report', wrap(async (req, res) => { if (limited(req, 20)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await SOC.report(bearer(req), b.name, String(b.reason), b.text)); }));
 app.post('/api/claim', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.claim(bearer(req), String((req.body || {}).id || ''))); }));
+app.post('/api/chest', wrap(async (req, res) => { if (limited(req, 30)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.chest(bearer(req))); }));
 app.post('/api/buy', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.buy(bearer(req), String((req.body || {}).hero))); }));
 /* ---- панель жалоб: работает только если на сервере задан ADMIN_KEY ---- */
 const ADMIN_KEY = process.env.ADMIN_KEY || '';
