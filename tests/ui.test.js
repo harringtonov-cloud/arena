@@ -19,7 +19,7 @@ async function player(browser, name) {
   await page.locator('input[placeholder^="Имя"]').fill(name);
   await page.locator('input[type=password]').fill('secret-' + name);
   await page.getByRole('button', { name: 'Создать аккаунт' }).click();
-  await page.getByText('Онлайн 3 на 3').first().waitFor({ timeout: 15000 });
+  await page.getByText('Комната с друзьями').first().waitFor({ timeout: 15000 });
   return page;
 }
 (async () => {
@@ -28,10 +28,10 @@ async function player(browser, name) {
   const a = await player(browser, 'Анна'), b = await player(browser, 'Борис'); globalThis.PG = { a, b };
 
   // друзья: Анна добавляет Бориса, Борис принимает
-  await a.getByRole('button', { name: /Друзья и жалобы/ }).click();
+  await a.getByRole('button', { name: /Друзья/ }).click();
   await a.getByPlaceholder('Имя игрока').fill('Борис'); await a.getByRole('button', { name: 'Добавить' }).click();
   await a.getByText('Ждут ответа').waitFor({ timeout: 8000 });
-  await b.getByRole('button', { name: /Друзья и жалобы/ }).click();
+  await b.getByRole('button', { name: /Друзья/ }).click();
   await b.getByText('Хотят дружить').waitFor({ timeout: 8000 });
   await b.getByRole('button', { name: 'Принять' }).click();
   await b.getByText('Друзья (1)').waitFor({ timeout: 8000 });
@@ -49,10 +49,10 @@ async function player(browser, name) {
   await a.getByText(/^Комната /).waitFor({ timeout: 20000 });
   const code = (await a.getByText(/^Комната /).first().innerText()).replace('Комната ', '').trim();
   // Борис видит комнату друга в списке и заходит по коду
-  await b.getByRole('button', { name: /Друзья и жалобы/ }).click();
+  await b.getByRole('button', { name: /Друзья/ }).click();
   await b.getByText('комната ' + code).waitFor({ timeout: 8000 });
   await b.getByRole('button', { name: 'Назад' }).first().click();
-  await b.getByRole('button', { name: /Создать комнату/ }).click();
+  await b.getByRole('button', { name: /Комната с друзьями/ }).click();
   await b.getByPlaceholder('КОД').fill(code); await b.getByRole('button', { name: 'Войти по коду' }).click();
   await b.getByText('Чат комнаты').waitFor({ timeout: 15000 });
   await a.getByPlaceholder('Сообщение в комнату').fill('привет, Борис!'); await a.getByRole('button', { name: 'Отправить' }).click();

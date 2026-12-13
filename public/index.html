@@ -2844,8 +2844,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       var C = HEROES[k], own = SV.own.indexOf(k) > -1 || C.price === 0, can = SV.cry >= C.price, pt = portrait(k);
       var wrap = h('div', { style: 'position:relative;flex:none;width:90px;height:110px' }, pt);
       if (!own) { pt.style.filter = 'grayscale(1) brightness(.55)'; wrap.appendChild(h('div', { style: 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:30px' }, '🔒')); }
-      var act = own ? h('button', { class: 'btn primary', style: 'height:38px;padding:0 16px', onclick: function () { start(k); } }, 'Играть')
-        : h('button', { class: 'btn', style: 'height:38px;padding:0 14px;opacity:' + (can ? 1 : 0.5), onclick: function () { if (AUTH) { act.textContent = '…'; api('/api/buy', { hero: k }, function (d) { if (d.save) { setSave(d.save); pickView(); } else act.textContent = d.err || 'Ошибка'; }); return; } if (buyHero(k)) pickView(); else { try { act.textContent = 'Не хватает ' + (C.price - SV.cry); } catch (e) {} } } }, 'Купить · ' + C.price + ' 💎');
+      var act = own ? h('span', { style: 'display:flex;gap:8px' }, h('button', { class: 'btn' + (curHero() === k ? ' primary' : ''), style: 'height:38px;padding:0 14px', onclick: function () { store.set('selhero', k); pickView(); } }, curHero() === k ? '✓ Выбран' : 'Выбрать'), h('button', { class: 'btn', style: 'height:38px;padding:0 14px', onclick: function () { store.set('selhero', k); start(k); } }, 'Играть'))
+        : h('button', { class: 'btn', style: 'height:38px;padding:0 14px;opacity:' + (can ? 1 : 0.5), onclick: function () { if (AUTH) { act.textContent = '…'; api('/api/buy', { hero: k }, function (d) { if (d.save) { setSave(d.save); heroesView(); } else act.textContent = d.err || 'Ошибка'; }); return; } if (buyHero(k)) heroesView(); else { try { act.textContent = 'Не хватает ' + (C.price - SV.cry); } catch (e) {} } } }, 'Купить · ' + C.price + ' 💎');
       return h('div', { class: 'card', style: 'display:flex;flex-direction:row;gap:12px;align-items:center;text-align:left' }, wrap,
         h('span', { style: 'display:flex;flex-direction:column;gap:5px;min-width:0;flex:1' },
           h('b', {}, C.n, h('span', { style: 'margin-left:8px;font-size:12px;padding:2px 8px;border-radius:9px;color:#fff;background:' + (ROLES[C.role] || '#667') }, C.role)),
@@ -2899,23 +2899,56 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       inp.oninput = function () { HF.q = inp.value; HF.n = 20; refresh(); };
       box.appendChild(inp); box.appendChild(chipsEl); box.appendChild(listEl); refresh(); return box;
     }
+    function curHero() { var k = store.get('selhero', 'tarn'); return HEROES[k] && (SV.own.indexOf(k) > -1 || HEROES[k].price === 0) ? k : 'tarn'; }
     function pickView() {
       netLeave(); G = null; btns = null; jend(); atkHeld = false;
       el.style.overflow = 'auto';
       if (NET.ok && !AUTH) { loginView(); return; }
       if (AUTH && !SV.synced) {
         el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Арена'), h('p', { class: 'note-p' }, 'Загружаю ваш аккаунт…')));
-        api('/api/me', null, function (d) { if (d.save) { setSave(d.save); pickView(); } else el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Арена'), h('p', { class: 'note-p' }, (d.err || 'Ошибка') + '. Сервер мог ещё не проснуться.'), h('button', { class: 'btn primary', onclick: pickView }, 'Повторить'), h('button', { class: 'btn', onclick: logout }, 'Сменить аккаунт'))); });
+        api('/api/me', null, function (d) { if (d.save) { setSave(d.save); pickView(); } else el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Арена'), h('p', { class: 'note-p' }, (d.err || 'Ошибка') + '. Сервер мог ещё не проснуться.'), h('button', { class: 'btn primary', onclick: function () { pickView(); } }, 'Повторить'))); });
         return;
       }
       loadSave();
-      el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Арена'),
+      var k = curHero(), C = HEROES[k], sp = store.get('spell', 'heal');
+      function big(txt, sub, cls, fn) { return h('button', { class: 'btn ' + cls, style: 'width:100%;height:auto;padding:12px 14px;text-align:left;display:block', onclick: fn }, h('div', { style: 'font-size:18px;font-weight:700' }, txt), h('div', { style: 'font-size:12px;opacity:.8;font-weight:400' }, sub)); }
+      function nav(ic, t, fn) { return h('button', { class: 'btn', style: 'flex:1;height:52px;padding:0 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px', onclick: fn }, h('span', { style: 'font-size:20px' }, ic), t); }
+      var pt = portrait(k); pt.style.width = '130px'; pt.style.height = '160px';
+      el.replaceChildren(h('div', { style: 'min-height:100%;display:flex;flex-direction:column;gap:10px;padding:12px 14px;box-sizing:border-box' },
+        h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap' },
+          h('b', { style: 'font-size:16px' }, AUTH ? '👤 ' + AUTH.name : '👤 Гость'),
+          h('span', { style: 'display:flex;gap:10px;font-size:14px' }, h('span', {}, '🏆 ' + rankOf(SV.rp || 0)), h('span', {}, '💎 ' + SV.cry), h('span', {}, '🎮 ' + (SV.games || 0)), h('span', {}, '✅ ' + (SV.wins || 0)))),
+        h('div', { style: 'display:flex;gap:12px;align-items:stretch;flex:1;min-height:170px' },
+          h('div', { class: 'card', style: 'flex:none;width:150px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px' }, pt,
+            h('b', {}, C.n), h('span', { style: 'font-size:12px;padding:2px 8px;border-radius:9px;color:#fff;background:' + (ROLES[C.role] || '#667') }, C.role),
+            h('button', { class: 'btn', style: 'height:32px;padding:0 10px;font-size:13px', onclick: function () { heroesView(); } }, 'Сменить героя')),
+          h('div', { style: 'flex:1;display:flex;flex-direction:column;gap:8px;min-width:0' },
+            NET.ok && AUTH ? big('⚡ Быстрый бой', 'Онлайн 3 на 3, свободные места займут боты', 'primary', function () { onlineView(); }) : null,
+            big('🤖 Бой с ботами', 'Тренировка 3 на 3', NET.ok && AUTH ? '' : 'primary', function () { start(k); }),
+            NET.ok && AUTH ? big('🏠 Комната с друзьями', 'Создать комнату или войти по коду', '', function () { onlineView(); }) : null,
+            h('div', { class: 'card', style: 'padding:8px 10px' }, h('div', { style: 'font-size:12px;opacity:.7;margin-bottom:4px' }, 'Заклинание боя'),
+              h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, Object.keys(SPELLS).map(function (q) { return h('button', { class: sp === q ? 'btn primary' : 'btn', style: 'height:32px;padding:0 10px;font-size:13px', onclick: function () { store.set('spell', q); pickView(); } }, SPELLS[q].n); }))))),
+        h('div', { style: 'display:flex;gap:8px' },
+          nav('🦸', 'Герои', function () { heroesView(); }), nav('📊', 'Профиль', function () { profileView(); }),
+          AUTH && NET.ok ? nav('👥', 'Друзья', function () { friendsView(''); }) : null, NET.ok ? nav('🏆', 'Топ', function () { topView(); }) : null)));
+    }
+    function heroesView() {
+      netLeave(); G = null; btns = null; jend(); atkHeld = false;
+      el.style.overflow = 'auto';
+      if (NET.ok && !AUTH) { loginView(); return; }
+      if (AUTH && !SV.synced) {
+        el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Арена'), h('p', { class: 'note-p' }, 'Загружаю ваш аккаунт…')));
+        api('/api/me', null, function (d) { if (d.save) { setSave(d.save); heroesView(); } else el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Арена'), h('p', { class: 'note-p' }, (d.err || 'Ошибка') + '. Сервер мог ещё не проснуться.'), h('button', { class: 'btn primary', onclick: pickView }, 'Повторить'), h('button', { class: 'btn', onclick: logout }, 'Сменить аккаунт'))); });
+        return;
+      }
+      loadSave();
+      el.replaceChildren(h('div', { class: 'pg' }, h('button', { class: 'btn', style: 'margin-bottom:8px', onclick: function () { pickView(); } }, '← Главный экран'), h('h2', {}, 'Герои'),
         AUTH ? h('div', { class: 'card', style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px' }, h('b', {}, '👤 ' + AUTH.name), h('button', { class: 'btn', style: 'height:34px;padding:0 12px', onclick: logout }, 'Выйти из аккаунта')) : null,
         h('div', { class: 'card', style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px' }, h('b', {}, '💎 Кристаллы: ' + SV.cry), h('span', { style: 'color:var(--os-sub);font-size:13px' }, 'Героев: ' + Object.keys(HEROES).filter(function (k) { return SV.own.indexOf(k) > -1 || HEROES[k].price === 0; }).length + ' из ' + Object.keys(HEROES).length + ' · Побед: ' + SV.wins + '/' + SV.games)),
         h('p', { class: 'note-p', style: 'margin:0 0 12px' }, 'Бой 3 на 3 в горизонтальном режиме. Кристаллы дают за победу, убийства, башни и боссов. Откройте новых героев!'),
         pcCard(),
         h('div', { class: 'card', style: 'margin-bottom:8px' }, h('div', { style: 'font-weight:600;margin-bottom:6px' }, 'Заклинание боя'),
-          h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, Object.keys(SPELLS).map(function (k) { var on = store.get('spell', 'heal') === k; return h('button', { class: on ? 'btn primary' : 'btn', style: 'height:36px;padding:0 12px', onclick: function () { store.set('spell', k); pickView(); } }, SPELLS[k].n); })),
+          h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, Object.keys(SPELLS).map(function (k) { var on = store.get('spell', 'heal') === k; return h('button', { class: on ? 'btn primary' : 'btn', style: 'height:36px;padding:0 12px', onclick: function () { store.set('spell', k); heroesView(); } }, SPELLS[k].n); })),
           h('div', { class: 'note-p', style: 'margin:6px 0 0' }, { heal: 'Лечит 25% здоровья.', flash: 'Короткий рывок вперёд, сквозь всё.', purify: 'Снимает оглушение и замедление, даёт скорость.', smite: 'Бьёт монстра рядом на 500 урона.' }[store.get('spell', 'heal')])),
         h('button', { class: 'btn', style: 'width:100%;margin-bottom:8px', onclick: function () { profileView(); } }, '📊 Профиль'),
         AUTH && NET.ok ? h('button', { class: 'btn', style: 'width:100%;margin-bottom:12px', onclick: function () { friendsView(''); } }, '👥 Друзья и жалобы') : null,
@@ -3130,7 +3163,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       el.style.overflow = 'auto'; G = null; btns = null;
       var st = h('div', { class: 'nerr', style: 'color:var(--os-sub);min-height:20px;margin:8px 0' }, msg || '');
       var inp = h('input', { maxlength: '4', placeholder: 'КОД', style: 'text-transform:uppercase;text-align:center;font:700 22px var(--fu);width:110px;height:46px;border-radius:12px;border:1px solid var(--os-line);background:var(--os-card);color:inherit' });
-      function go(m) { m.token = AUTH && AUTH.token; m.hero = SV.own[0]; m.spell = store.get('spell', 'heal'); netConnect(function () { netSend(m); }, function (t) { st.textContent = t; }); }
+      function go(m) { m.token = AUTH && AUTH.token; m.hero = curHero(); m.spell = store.get('spell', 'heal'); netConnect(function () { netSend(m); }, function (t) { st.textContent = t; }); }
       el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Онлайн 3 на 3'), st,
         h('div', { class: 'stack' },
           h('button', { class: 'btn primary', onclick: function () { go({ t: 'quick' }); } }, '⚡ Быстрый бой'),
