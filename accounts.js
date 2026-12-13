@@ -91,6 +91,14 @@ module.exports = function (cfg) {
     if (sum < [0, 8, 20][t]) return { err: 'Ярус закрыт' };
     s.tal = (s.tal || [null, null, null]).slice(0, 3); s.tal[t] = i; await put(m.key, m.acc); return { save: pub(m.acc) };
   }
+  async function skin(tok, op, i, prices) {
+    const m = await me(tok); if (!m) return { err: 'auth' }; const s = m.acc.save; s.skins = s.skins || [];
+    if (!(i >= -1 && i < prices.length) || i % 1) return { err: 'Нет такого скина' };
+    if (op === 'equip') { if (i >= 0 && !s.skins.includes(i)) return { err: 'Скин не куплен' }; s.skin = i; }
+    else if (op === 'buy') { if (i < 0 || s.skins.includes(i)) return { err: 'Нельзя купить' }; if (s.cry < prices[i]) return { err: 'Не хватает кристаллов' }; s.cry -= prices[i]; s.skins.push(i); s.skin = i; }
+    else return { err: 'Неизвестное действие' };
+    await put(m.key, m.acc); return { save: pub(m.acc) };
+  }
   async function chest(tok) {
     const m = await me(tok); if (!m) return { err: 'auth' }; const s = m.acc.save, COST = 500;
     if (s.cry < COST) return { err: 'Нужно 500 кристаллов' };
@@ -98,7 +106,7 @@ module.exports = function (cfg) {
     if (left.length) { hero = left[Math.floor(Math.random() * left.length)]; s.own.push(hero); } else s.cry += 300;
     await put(m.key, m.acc); return { save: pub(m.acc), hero: hero };
   }
-  const pub = a => ({ tal: a.save.tal || null, emb: a.save.emb || null, deals: dealKeys(), ev: evOf(a.save), cry: a.save.cry, own: ['tarn'].concat((a.save.own || []).filter(k => k !== 'tarn' && cfg.priceOf(k) != null)), games: a.save.games, wins: a.save.wins, rp: Math.max(0, a.save.rp | 0), hist: Array.isArray(a.save.hist) ? a.save.hist : [] });
+  const pub = a => ({ skins: a.save.skins || [], skin: a.save.skin == null ? -1 : a.save.skin, tal: a.save.tal || null, emb: a.save.emb || null, deals: dealKeys(), ev: evOf(a.save), cry: a.save.cry, own: ['tarn'].concat((a.save.own || []).filter(k => k !== 'tarn' && cfg.priceOf(k) != null)), games: a.save.games, wins: a.save.wins, rp: Math.max(0, a.save.rp | 0), hist: Array.isArray(a.save.hist) ? a.save.hist : [] });
 
   async function auth(mode, name, pass) {
     const key = keyOf(name);
@@ -170,5 +178,5 @@ module.exports = function (cfg) {
     topC = { at: Date.now(), v: L.filter(x => x.data && x.data.save && x.data.disp && (x.data.save.rp | 0) > 0).map(x => ({ n: x.data.disp, rp: x.data.save.rp | 0, w: x.data.save.wins | 0 })).sort((a, b) => b.rp - a.rp).slice(0, 20) };
     return topC.v;
   }
-  return { talent, emblem, chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
+  return { skin, talent, emblem, chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
 };

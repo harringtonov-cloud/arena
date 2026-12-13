@@ -27,7 +27,7 @@ const mkSim = new Function('rand', 'store', SRC + `
     var cnt = [0, 0], LN = [LANES[1], LANES[0], LANES[2]];
     G.hero = slots.map(function (s) {
       var u = mkHero(s.team, s.key, LN[cnt[s.team]++]);
-      applyEmb(u, s.emb); applyTal(u, s.tal); u.human = !!s.pid; u.pid = s.pid; u.pn = s.name || ''; u.inp = { x: 0, y: 0, a: 0 }; u.hcd = 0; u.spell = SPELLS[s.spell] ? s.spell : 'heal'; return u;
+      u.skn = s.skin >= 0 && s.skin < SKINS.length ? s.skin + 1 : 0; applyEmb(u, s.emb); applyTal(u, s.tal); u.human = !!s.pid; u.pid = s.pid; u.pn = s.name || ''; u.inp = { x: 0, y: 0, a: 0 }; u.hcd = 0; u.spell = SPELLS[s.spell] ? s.spell : 'heal'; return u;
     });
     G.u = G.u.concat(G.hero); G.P = null; G.live = true; assign();
   }
@@ -49,7 +49,7 @@ const mkSim = new Function('rand', 'store', SRC + `
     var u = G.u.map(function (o) {
       var d = { i: o.i, k: o.k, team: o.team, x: +o.x.toFixed(1), y: +o.y.toFixed(1), hp: Math.round(o.hp), mhp: o.mhp, r: o.r };
       if (o.hid) d.hid = 1; if (o.atkt > 0) d.a = 1; if (o.hit > 0) d.ht = 1; if (o.slow > 0) d.slow = 1;
-      if (o.k === 'h') Object.assign(d, { key: o.key, n: o.n, pn: o.pn, lvl: o.lvl, xp: Math.round(o.xp), buff: o.buff, dead: o.dead, rs: o.rs, kills: o.kills, deaths: o.deaths, gold: Math.floor(o.gold), cds: o.cds, hcd: o.hcd || 0, spell: o.spell, ps: o.pas, ac: o.act ? { k: o.act.k, cd: o.act.cd } : 0, it: o.items, bossK: o.bossK || 0 });
+      if (o.k === 'h') Object.assign(d, { key: o.key, n: o.n, pn: o.pn, lvl: o.lvl, xp: Math.round(o.xp), buff: o.buff, dead: o.dead, rs: o.rs, kills: o.kills, deaths: o.deaths, gold: Math.floor(o.gold), cds: o.cds, hcd: o.hcd || 0, spell: o.spell, sn: o.skn || 0, ps: o.pas, ac: o.act ? { k: o.act.k, cd: o.act.cd } : 0, it: o.items, bossK: o.bossK || 0 });
       else if (o.k === 'm') { if (o.lord) d.lord = 1; if (o.siege) d.sg = 1; }
       else if (o.k === 'tw') { d.cdt = o.cdt; d.cd = o.cd; }
       else if (o.k === 'n') d.c = { x: o.c.x, y: o.c.y, b: o.c.b, boss: o.c.boss, buf: o.c.buf };
@@ -58,10 +58,10 @@ const mkSim = new Function('rand', 'store', SRC + `
     var ev = EV; EV = [];
     return { t: 's', T: G.t, tk: G.tk, twk: G.twk, open: G.open, o: G.over, u: u, ev: ev };
   }
-  return { initRoom: initRoom, step: step, snap: snap, castSpell: castSpell, useItem: useItem, G: function () { return G; }, castSkill: castSkill, recall: recall, buy: buy, ITEMS: ITEMS, HEROES: HEROES };
+  return { initRoom: initRoom, step: step, snap: snap, castSpell: castSpell, useItem: useItem, G: function () { return G; }, castSkill: castSkill, recall: recall, buy: buy, ITEMS: ITEMS, HEROES: HEROES, SKINS: SKINS };
 `);
 const noStore = { get: (k, d) => d, set() {} }, rnd = n => Math.floor(Math.random() * n);
-const HERO_DEF = mkSim(rnd, noStore).HEROES, KEYS = Object.keys(HERO_DEF);
+const SIM0 = mkSim(rnd, noStore), HERO_DEF = SIM0.HEROES, KEYS = Object.keys(HERO_DEF), SKIN_PRICES = SIM0.SKINS.map(x => x.price);
 const ACC = require('./accounts')({ dir: __dirname, priceOf: k => (HERO_DEF[k] ? HERO_DEF[k].price || 0 : null), keys: () => KEYS });
 
 const rooms = new Map();
@@ -85,14 +85,14 @@ function roomInfo(R) {
 }
 function addPlayer(R, ws, m) {
   const A = m._acc, own = ['tarn'].concat(A.acc.save.own.filter(k => k !== 'tarn' && KEYS.includes(k)));
-  const p = { id: ++PID, emb: (A.acc.save && A.acc.save.emb) || null, tal: (A.acc.save && A.acc.save.tal) || null, ws, key: A.key, bl: (A.acc.soc && A.acc.soc.bl) || [], mute: A.acc.muteUntil || 0, lastChat: 0, spell: ['heal', 'flash', 'purify', 'smite'].includes(m.spell) ? m.spell : 'heal', own, name: A.acc.disp, hero: own.includes(m.hero) ? m.hero : own[0] || KEYS[0], team: humans(R, 0) <= humans(R, 1) ? 0 : 1 };
+  const p = { id: ++PID, skin: A.acc.save && A.acc.save.skin >= 0 ? A.acc.save.skin | 0 : -1, emb: (A.acc.save && A.acc.save.emb) || null, tal: (A.acc.save && A.acc.save.tal) || null, ws, key: A.key, bl: (A.acc.soc && A.acc.soc.bl) || [], mute: A.acc.muteUntil || 0, lastChat: 0, spell: ['heal', 'flash', 'purify', 'smite'].includes(m.spell) ? m.spell : 'heal', own, name: A.acc.disp, hero: own.includes(m.hero) ? m.hero : own[0] || KEYS[0], team: humans(R, 0) <= humans(R, 1) ? 0 : 1 };
   R.players.push(p); ws.P = p; ws.R = R; if (!R.host) R.host = p; return p;
 }
 function startRoom(R) {
   R.started = true; clearInterval(R.tick);
   const used = new Set(R.players.map(p => p.hero)), slots = [];
   for (let t = 0; t < 2; t++) {
-    R.players.filter(p => p.team === t).slice(0, 3).forEach(p => slots.push({ team: t, key: p.hero, pid: p.id, name: p.name, spell: p.spell, emb: p.emb, tal: p.tal }));
+    R.players.filter(p => p.team === t).slice(0, 3).forEach(p => slots.push({ team: t, key: p.hero, pid: p.id, name: p.name, spell: p.spell, emb: p.emb, tal: p.tal, skin: p.skin }));
     while (slots.filter(s => s.team === t).length < 3) {
       const free = KEYS.filter(k => !used.has(k) && !(R.ban && (R.ban[0] === k || R.ban[1] === k))), k = free[rnd(free.length)]; used.add(k); slots.push({ team: t, key: k });
     }
@@ -203,6 +203,7 @@ app.get('/api/invites', wrap(async (req, res) => {
   const m = await ACC.me(bearer(req)); if (!m) return res.json({ list: [] });
   const L = (INV.get(m.key) || []).filter(x => { const R = rooms.get(x.code); return Date.now() - x.at < 300000 && R && !R.started; }); INV.set(m.key, L); res.json({ list: L.map(x => ({ from: x.from, code: x.code })) });
 }));
+app.post('/api/skin', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await ACC.skin(bearer(req), String(b.op), +b.i, SKIN_PRICES)); }));
 app.post('/api/buy', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.buy(bearer(req), String((req.body || {}).hero))); }));
 /* ---- панель жалоб: работает только если на сервере задан ADMIN_KEY ---- */
 const ADMIN_KEY = process.env.ADMIN_KEY || '';

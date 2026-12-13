@@ -1952,7 +1952,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         cb(d || { err: 'Нет ответа' });
       }).catch(function () { cb({ err: 'Нет связи с сервером' }); });
     }
-    function setSave(d) { if (!d) return; SV.cry = +d.cry || 0; SV.own = d.own || ['tarn']; SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.hist = Array.isArray(d.hist) ? d.hist : []; SV.rp = +d.rp || 0; SV.ev = d.ev || null; SV.deals = d.deals || []; SV.emb = d.emb || null; SV.tal = d.tal || null; SV.synced = 1; }
+    function setSave(d) { if (!d) return; SV.cry = +d.cry || 0; SV.own = d.own || ['tarn']; SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.hist = Array.isArray(d.hist) ? d.hist : []; SV.rp = +d.rp || 0; SV.ev = d.ev || null; SV.deals = d.deals || []; SV.emb = d.emb || null; SV.tal = d.tal || null; SV.skins = d.skins || []; SV.skin = d.skin == null ? -1 : d.skin; SV.synced = 1; }
     function logout() { AUTH = null; store.set('arena-auth', null); SV.synced = 0; SV.cry = 0; SV.own = ['tarn']; SV.games = 0; SV.wins = 0; if (!G || !G.live) pickView(); }
     function loadSave() { if (AUTH) return; try { var d = store.get('arena3', null); if (d && typeof d === 'object') { SV.cry = Math.max(0, +d.cry || 0); SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.own = (Array.isArray(d.own) ? d.own : []).filter(function (k) { return HEROES[k]; }); } } catch (e) {} if (SV.own.indexOf('bront') < 0) SV.own.push('bront'); }
     function writeSave() { if (AUTH) return; try { store.set('arena3', SV); } catch (e) {} }
@@ -1985,6 +1985,9 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     var tc = function (u) { return u.team ? '#ff7b72' : '#79b8ff'; };
     var teamCol = function (t) { return t === 0 ? '#3a86e0' : t === 1 ? '#d64545' : '#8a7d3b'; };
 
+    /* скины: перекрашивают героя (одежда и детали), действуют для всех игроков в бою */
+    var SKINS = [{ n: 'Золотой', b: '#8a6a1c', a: '#ffd54a', price: 800 }, { n: 'Тёмный', b: '#23232e', a: '#8a6ad8', price: 1000 }, { n: 'Ледяной', b: '#3a6f93', a: '#cdf1ff', price: 1200 }, { n: 'Огненный', b: '#8a2a1a', a: '#ff9a2a', price: 1500 }, { n: 'Лесной', b: '#2f5a33', a: '#9be37a', price: 1800 }, { n: 'Королевский', b: '#5a2a7a', a: '#ffe066', price: 2500 }];
+    var CURS = null;
     /* эмблемы: уровни 0-10, купленные за кристаллы; a — урон, h — здоровье, s — скорость, v — вампиризм */
     function applyEmb(u, e) {
       if (!e) return; var L = function (k) { return Math.max(0, Math.min(10, e[k] | 0)); };
@@ -2469,7 +2472,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     }
     function drawHero(c, key, tm, ph, mv, atk) {
       var T = TEAMC[tm], bob = mv ? Math.abs(Math.sin(ph)) * -2 : Math.sin(ph * .4) * -.8, p = atk > 0 ? 1 - atk / 10 : 0, SK = '#f2c8a2';
-      if (HEROES[key] && HEROES[key].v) { drawGen(c, HEROES[key].v, T, ph, mv, atk); return; }
+      if (HEROES[key] && HEROES[key].v) { drawGen(c, CURS ? Object.assign({}, HEROES[key].v, { b: CURS.b, a: CURS.a }) : HEROES[key].v, T, ph, mv, atk); return; }
       if (key === 'bront') {
         legs(c, ph, mv, '#4a4452'); c.fillStyle = '#2f2a36'; c.fillRect(-7, -3, 7, 3); c.fillRect(0, -3, 7, 3);
         c.save(); c.translate(0, bob);
@@ -2653,7 +2656,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         ell(c, 0, 0, 12, 4.5, 'rgba(0,0,0,.25)');
         if (u.buff > 0) { c.strokeStyle = '#ffb02e'; c.lineWidth = 2.5; c.beginPath(); c.ellipse(0, 0, 18, 7, 0, 0, 7); c.stroke(); }
         if (u.hid) c.globalAlpha = .5;
-        c.save(); c.scale(u.face, 1); drawHero(c, u.key, u.team, u.ph, mv, at); c.restore();
+        c.save(); c.scale(u.face, 1); CURS = u.skn ? SKINS[u.skn - 1] : null; drawHero(c, u.key, u.team, u.ph, mv, at); CURS = null; c.restore();
         c.globalAlpha = 1; c.restore();
       } else if (u.k === 'm') {
         if (u.lord) { TOP = 108; ell(c, 0, 0, 26, 8, 'rgba(0,0,0,.28)'); c.save(); c.scale(u.face, 1); drawLord(c, u.team, u.ph, mv, at); c.restore(); } else if (u.siege) { TOP = 40; ell(c, 0, 0, 11, 3.6, 'rgba(0,0,0,.28)'); c.save(); c.scale(u.face * 1.5, 1.5); drawMinion(c, u.team, u.ph, mv, at); c.restore(); c.strokeStyle = '#ffb04a'; c.lineWidth = 2; c.beginPath(); c.ellipse(0, 0, 12, 4, 0, 0, 7); c.stroke(); } else { TOP = 28; ell(c, 0, 0, 7, 2.6, 'rgba(0,0,0,.25)'); c.save(); c.scale(u.face, 1); drawMinion(c, u.team, u.ph, mv, at); c.restore(); }
@@ -2845,9 +2848,9 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function rb(txt, pos, size, label, bg, bd) {
       return h('button', { 'aria-label': label, style: 'position:absolute;border-radius:50%;border:3px solid ' + (bd || 'rgba(255,255,255,.6)') + ';background:' + (bg || 'rgba(18,24,34,.74)') + ';color:#fff;font:700 11px var(--fu);padding:0;cursor:pointer;touch-action:none;box-shadow:0 2px 8px rgba(0,0,0,.45);width:' + size + 'px;height:' + size + 'px;' + pos }, txt);
     }
-    function portrait(key) {
+    function portrait(key, skn) {
       var p = h('canvas', { width: 180, height: 220, style: 'width:90px;height:110px;flex:none;border-radius:14px;background:linear-gradient(#d5ecc9,#8cc183)' });
-      var c = p.getContext('2d'); c.scale(2, 2); c.translate(45, 96); c.scale(1.5, 1.5); ell(c, 0, 1, 15, 5, 'rgba(0,0,0,.2)'); drawHero(c, key, 0, 0, false, 0);
+      var c = p.getContext('2d'); c.scale(2, 2); c.translate(45, 96); c.scale(1.5, 1.5); ell(c, 0, 1, 15, 5, 'rgba(0,0,0,.2)'); CURS = skn ? SKINS[skn - 1] : null; drawHero(c, key, 0, 0, false, 0); CURS = null;
       return p;
     }
     function buyHero(k) {
@@ -2926,7 +2929,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       var k = curHero(), C = HEROES[k], sp = store.get('spell', 'heal');
       function big(txt, sub, cls, fn) { return h('button', { class: 'btn ' + cls, style: 'width:100%;height:auto;padding:12px 14px;text-align:left;display:block', onclick: fn }, h('div', { style: 'font-size:18px;font-weight:700' }, txt), h('div', { style: 'font-size:12px;opacity:.8;font-weight:400' }, sub)); }
       function nav(ic, t, fn) { return h('button', { class: 'btn', style: 'flex:1;height:52px;padding:0 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px', onclick: fn }, h('span', { style: 'font-size:20px' }, ic), t); }
-      var pt = portrait(k); pt.style.cssText = 'width:200px;height:244px;background:none;filter:drop-shadow(0 10px 18px rgba(0,0,0,.6))';
+      var pt = portrait(k, (SV.skin | 0) + 1 > 0 && SV.skin >= 0 ? SV.skin + 1 : 0); pt.style.cssText = 'width:200px;height:244px;background:none;filter:drop-shadow(0 10px 18px rgba(0,0,0,.6))';
       var av = portrait(k); av.style.cssText = 'width:44px;height:54px;border-radius:50%;object-fit:cover;background:#2a3a55;border:2px solid #e8c25a;margin-top:-6px';
       function pill(t) { return h('span', { style: 'background:rgba(0,0,0,.45);border:1px solid rgba(232,194,90,.45);border-radius:14px;padding:4px 12px;font-size:14px;font-weight:600;color:#ffe9a8' }, t); }
       function ico(ic, t, fn) { return h('button', { style: 'background:none;border:0;color:#fff;display:flex;flex-direction:column;align-items:center;gap:2px;font:600 12px inherit;min-width:58px;padding:4px', onclick: fn }, h('span', { style: 'width:44px;height:44px;border-radius:12px;background:linear-gradient(#34507a,#1d2c47);border:1px solid #6d8fc4;display:flex;align-items:center;justify-content:center;font-size:22px' }, ic), t); }
@@ -2988,6 +2991,16 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
           }
         });
       }
+      function skinView(msg) {
+        if (evOv) evOv.remove(); var res = h('div', { style: 'color:#ffb4a8;min-height:18px' }, msg || ''), hk = curHero();
+        var ov = h('div', { style: 'position:absolute;inset:0;background:rgba(5,10,25,.94);z-index:6;overflow:auto;padding:12px 14px;box-sizing:border-box' },
+          h('div', { style: 'display:flex;justify-content:space-between;align-items:center' }, h('b', { style: 'font-size:20px' }, '🎨 Скины  ·  💎 ' + SV.cry), h('button', { style: 'background:none;border:0;color:#fff;font-size:28px', onclick: function () { pickView(); } }, '✕')), res,
+          h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;margin-top:8px' }, [-1].concat(SKINS.map(function (q, i) { return i; })).map(function (i) {
+            var owned = i < 0 || (SV.skins || []).indexOf(i) > -1, on = SV.skin === i, pt = portrait(hk, i + 1); pt.style.cssText = 'width:80px;height:98px;border-radius:12px';
+            var btn = h('button', { class: 'btn' + (on ? ' primary' : ''), style: 'height:32px;padding:0 10px;font-size:13px', onclick: function () { api('/api/skin', { op: owned ? 'equip' : 'buy', i: i }, function (d) { if (d.save) { setSave(d.save); skinView(''); } else skinView(d.err || 'Ошибка'); }); } }, on ? '✓ Надет' : owned ? 'Надеть' : '💎 ' + SKINS[i].price);
+            return h('div', { style: 'width:110px;text-align:center;padding:8px;border-radius:14px;border:1px solid ' + (on ? '#e8c25a' : '#456') + ';background:rgba(255,255,255,.06);display:flex;flex-direction:column;align-items:center;gap:4px' }, pt, h('b', { style: 'font-size:13px' }, i < 0 ? 'Обычный' : SKINS[i].n), btn); })));
+        evOv = ov; home.appendChild(ov);
+      }
       var evOv = null;
       function eventsView() {
         if (evOv) evOv.remove();
@@ -3016,7 +3029,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         h('div', { style: 'position:absolute;left:50%;top:50%;transform:translate(-50%,-58%);text-align:center' }, pt,
           h('div', { style: 'margin-top:-6px;font-size:20px;font-weight:800;text-shadow:0 2px 6px #000' }, C.n), h('div', { style: 'font-size:12px;color:#ffe9a8' }, C.role)),
         h('div', { style: 'position:absolute;left:10px;bottom:10px;display:flex;gap:10px;align-items:flex-end' },
-          ico('🦸', 'Герои', function () { heroesView(); }), AUTH && NET.ok ? ico('🛒', 'Магазин', function () { shopView(); }) : null, AUTH && NET.ok ? ico('💠', 'Эмблемы', function () { embView(); }) : null,
+          ico('🦸', 'Герои', function () { heroesView(); }), AUTH && NET.ok ? ico('🛒', 'Магазин', function () { shopView(); }) : null, AUTH && NET.ok ? ico('💠', 'Эмблемы', function () { embView(); }) : null, AUTH && NET.ok ? ico('🎨', 'Скины', function () { skinView(''); }) : null,
           h('div', { style: 'display:flex;flex-direction:column;gap:4px' }, h('div', { style: 'font-size:11px;opacity:.7' }, 'Заклинание'), h('div', { style: 'display:flex;gap:4px' }, Object.keys(SPELLS).map(function (q) { return h('button', { style: 'height:32px;padding:0 9px;border-radius:9px;font-size:12px;color:#fff;border:1px solid ' + (sp === q ? '#e8c25a' : '#4b648f') + ';background:' + (sp === q ? '#3b5a8f' : 'rgba(0,0,0,.4)'), onclick: function () { store.set('spell', q); pickView(); } }, SPELLS[q].n); })))),
         h('button', { style: 'position:absolute;right:14px;bottom:14px;width:200px;height:64px;border-radius:14px;border:2px solid #fff3c4;background:linear-gradient(#ffd966,#d9962a);color:#4a2c00;font:900 26px inherit;letter-spacing:1px;box-shadow:0 4px 14px rgba(0,0,0,.5)', onclick: modeSheet }, 'ИГРАТЬ'));
       el.style.overflow = 'hidden';
@@ -3083,7 +3096,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       g = cv.getContext('2d');
       cv.addEventListener('pointerdown', function (e) { if (e.pointerType === 'mouse') atkHeld = true; });
       ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (n) { cv.addEventListener(n, function (e) { if (e.pointerType === 'mouse') atkHeld = false; }); });
-      if (net) netInit(); else { init(k); G.P.spell = store.get('spell', 'heal'); applyEmb(G.P, SV.emb); applyTal(G.P, SV.tal); feed('Разрушайте башни: вражеская база справа'); if (SV.games < 3) { feed('Умения открываются на уровнях 1, 2 и 4'); feed('Лавка вверху справа: покупайте предметы за золото'); feed('Джойстик слева, Атака справа'); } }
+      if (net) netInit(); else { init(k); G.P.spell = store.get('spell', 'heal'); applyEmb(G.P, SV.emb); applyTal(G.P, SV.tal); G.P.skn = SV.skin + 1; feed('Разрушайте башни: вражеская база справа'); if (SV.games < 3) { feed('Умения открываются на уровнях 1, 2 и 4'); feed('Лавка вверху справа: покупайте предметы за золото'); feed('Джойстик слева, Атака справа'); } }
       knob = h('div', { style: 'position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:rgba(255,255,255,.8);box-shadow:0 2px 6px rgba(0,0,0,.4);pointer-events:none' });
       joy = h('div', { 'aria-label': 'Джойстик', style: 'position:absolute;left:18px;bottom:16px;width:120px;height:120px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(18,24,34,.42);touch-action:none' }, knob);
       joy.addEventListener('pointerdown', function (e) { joyOn = true; try { joy.setPointerCapture(e.pointerId); } catch (x) {} jmove(e); });
@@ -3191,7 +3204,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         var pa = o.pa, ph = o.pht;
         Object.assign(o, d); o.items = d.it || o.items || [];
         o.x = fl ? WW - x : x; o.y = fl ? WH - y : y;
-        if (d.a && !pa) o.atkt = 10; o.pa = d.a; if (d.ht && !ph) o.hit = 4; o.pht = d.ht; o.slow = d.slow ? 1 : 0; o.hid = d.hid ? 1 : 0; o.siege = d.sg ? 1 : 0; o.pas = d.ps || ''; o.act = d.ac || null; o.gone = false;
+        if (d.a && !pa) o.atkt = 10; o.pa = d.a; if (d.ht && !ph) o.hit = 4; o.pht = d.ht; o.slow = d.slow ? 1 : 0; o.hid = d.hid ? 1 : 0; o.skn = d.sn || 0; o.siege = d.sg ? 1 : 0; o.pas = d.ps || ''; o.act = d.ac || null; o.gone = false;
         list.push(o); if (d.k === 'h') heroes.push(o);
       });
       G.u = list; G.hero = heroes; G.t = S.T; G.tk = S.tk; G.twk = S.twk; G.open = S.open; G.over = S.o;
