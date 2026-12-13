@@ -2300,7 +2300,16 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     }
     /* облака: наступил на облако у базы — быстро доехал до первой башни линии. Урон и оглушение сбивают поездку */
     var CLOUDS = [];
-    LANES.forEach(function (ln) { [[0, 0.08, 0.3], [1, 0.92, 0.7]].forEach(function (q) { CLOUDS.push({ team: q[0], p: lanePt(ln, q[1]), to: lanePt(ln, q[2]) }); }); });
+    (function () {
+      /* два облака, по одному у каждой базы, в стороне от дорог; везут к первой башне средней линии */
+      var best = null, bd = -1, b0 = BASEP[0], i, a, k, px, py, md;
+      for (a = 0; a < 360; a += 10) {
+        px = b0.x + Math.cos(a * Math.PI / 180) * 85; py = b0.y + Math.sin(a * Math.PI / 180) * 85; if (px < 30 || py < 30 || px > WW - 30 || py > WH - 30) continue;
+        md = 1e9; for (i = 0; i < LANES.length; i++) for (k = 0; k <= 60; k++) { var lp = lanePt(LANES[i], k / 60); md = Math.min(md, Math.hypot(lp.x - px, lp.y - py)); }
+        if (md > bd) { bd = md; best = { x: px, y: py }; }
+      }
+      CLOUDS.push({ team: 0, p: best, to: lanePt(LANES[1], 0.3) }, { team: 1, p: { x: WW - best.x, y: WH - best.y }, to: lanePt(LANES[1], 0.7) });
+    })();
     function cloudStep(u) {
       var c = u.cld, dx = c.tx - u.x, dy = c.ty - u.y, d = Math.hypot(dx, dy);
       if (u.hp < c.hp - 0.01 || u.stn > 0 || d < 7) { u.cld = null; u.cldCd = 240; return; }
