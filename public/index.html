@@ -2863,7 +2863,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function P0team() { return G.P.team; }
     function showEnd() {
       if (G.endShown) return; G.endShown = true;
-      var P = G.P, win = G.over === (P.team ? 2 : 1), tw = G.twk[P.team], bk = P.bossK || 0, gain = (win ? 300 : 100) + P.kills * 20 + tw * 30 + bk * 100;
+      var P = G.P, win = G.over === (P.team ? 2 : 1), tw = G.twk[P.team], bk = P.bossK || 0, gain = Math.round(((win ? 300 : 100) + P.kills * 20 + tw * 30 + bk * 100) * (G.net ? 1 : (G.dmul || 1)));
       if (G.net) { /* онлайн: награду начисляет сервер */ }
       else if (AUTH) api('/api/reward', { gain: gain, win: win, hero: P.key, k: P.kills, d: P.deaths }, function (d) { if (d.save) setSave(d.save); });
       else try { loadSave(); SV.cry += gain; SV.games++; if (win) SV.wins++; writeSave(); } catch (e) {}
@@ -3145,6 +3145,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
           ov.replaceChildren(
             h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;justify-content:center' }, Object.keys(MODES).map(function (id) { var m = MODES[id]; return h('button', { style: 'width:128px;height:84px;border-radius:14px;border:2px solid ' + (sel === id ? '#e8c25a' : '#4b648f') + ';background:' + (sel === id ? 'linear-gradient(#3b5a8f,#1d2c47)' : 'rgba(255,255,255,.07)') + ';color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:600 15px inherit', onclick: function () { sel = id; draw(); } }, h('span', { style: 'font-size:26px' }, m.ic), m.n); })),
             h('div', { style: 'color:#ffe9a8;text-align:center;max-width:420px;font-size:14px' }, M.d),
+            !M.online ? h('div', { style: 'display:flex;gap:6px;align-items:center;justify-content:center' }, h('span', { style: 'font-size:13px;opacity:.8' }, 'Сложность ботов:'), [['easy', 'Лёгкая'], ['normal', 'Средняя'], ['hard', 'Сложная']].map(function (q) { var on2 = store.get('diff', 'normal') === q[0]; return h('button', { style: 'height:32px;padding:0 12px;border-radius:9px;font-size:13px;color:#fff;border:1px solid ' + (on2 ? '#e8c25a' : '#4b648f') + ';background:' + (on2 ? '#3b5a8f' : 'rgba(0,0,0,.4)'), onclick: function () { store.set('diff', q[0]); draw(); } }, q[1]); }), h('span', { style: 'font-size:12px;opacity:.7' }, 'награда ×0.7 / ×1 / ×1.3')) : null,
             h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;justify-content:center' },
               !M.online ? h('button', { class: 'btn', style: 'height:44px;padding:0 18px', onclick: function () { PMODE = sel; start(curHero()); } }, '🤖 С ботами') : null,
               on ? h('button', { class: 'btn primary', style: 'height:44px;padding:0 18px', onclick: function () { PMODE = sel; onlineView(); } }, '🌐 Онлайн') : (M.online ? h('div', { style: 'opacity:.7' }, 'Нужен вход в аккаунт') : null)),
@@ -3232,7 +3233,9 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       g = cv.getContext('2d');
       cv.addEventListener('pointerdown', function (e) { if (e.pointerType === 'mouse') atkHeld = true; });
       ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (n) { cv.addEventListener(n, function (e) { if (e.pointerType === 'mouse') atkHeld = false; }); });
-      if (net) netInit(); else { if (PMODE === 'chaos') { var ak = Object.keys(HEROES); k = ak[Math.floor(Math.random() * ak.length)]; } init(k, PMODE); if (MODES[PMODE] && MODES[PMODE].tut) G.tut = { i: 0 }; G.P.spell = store.get('spell', 'heal'); applyEmb(G.P, SV.emb); applyTal(G.P, SV.tal); G.P.skn = SV.skin + 1; feed('Разрушайте башни: вражеская база справа'); if (SV.games < 3) { feed('Умения открываются на уровнях 1, 2 и 4'); feed('Лавка вверху справа: покупайте предметы за золото'); feed('Джойстик слева, Атака справа'); } }
+      if (net) netInit(); else { if (PMODE === 'chaos') { var ak = Object.keys(HEROES); k = ak[Math.floor(Math.random() * ak.length)]; } init(k, PMODE); if (MODES[PMODE] && MODES[PMODE].tut) G.tut = { i: 0 };
+        var DF = { easy: [0.8, 1.1], normal: [1, 1], hard: [1.25, 1] }[store.get('diff', 'normal')] || [1, 1]; G.dmul = { easy: 0.7, normal: 1, hard: 1.3 }[store.get('diff', 'normal')] || 1;
+        G.hero.forEach(function (u) { if (u === G.P) return; var f = u.team === 1 ? DF[0] : DF[1]; u.hp = u.mhp = Math.round(u.mhp * f); u.dmg = Math.round(u.dmg * f); }); G.P.spell = store.get('spell', 'heal'); applyEmb(G.P, SV.emb); applyTal(G.P, SV.tal); G.P.skn = SV.skin + 1; feed('Разрушайте башни: вражеская база справа'); if (SV.games < 3) { feed('Умения открываются на уровнях 1, 2 и 4'); feed('Лавка вверху справа: покупайте предметы за золото'); feed('Джойстик слева, Атака справа'); } }
       knob = h('div', { style: 'position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:rgba(255,255,255,.8);box-shadow:0 2px 6px rgba(0,0,0,.4);pointer-events:none' });
       joy = h('div', { 'aria-label': 'Джойстик', style: 'position:absolute;left:18px;bottom:16px;width:120px;height:120px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(18,24,34,.42);touch-action:none' }, knob);
       joy.addEventListener('pointerdown', function (e) { joyOn = true; try { joy.setPointerCapture(e.pointerId); } catch (x) {} jmove(e); });
