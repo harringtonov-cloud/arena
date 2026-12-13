@@ -27,6 +27,8 @@ const until = async (f, ms = 5000) => { const t = Date.now(); while (!f()) { if 
   assert((await post('/api/emblem', { k: 'a' }, A.token)).err, 'эмблема без кристаллов');
   const tl = await post('/api/talent', { t: 0, i: 1 }, A.token); assert(tl.save && tl.save.tal[0] === 1, 'талант 1 яруса');
   assert((await post('/api/talent', { t: 2, i: 0 }, A.token)).err, 'ярус закрыт');
+  assert((await post('/api/invite', { to: 'Борис', code: 'ZZZZ' }, A.token)).err, 'приглашение без комнаты');
+  assert(Array.isArray((await (await fetch(BASE + '/api/invites', { headers: { authorization: 'Bearer ' + B.token } })).json()).list), 'список приглашений');
   // кланы
   assert((await post('/api/clan', { op: 'create', name: 'Волки' }, A.token)).err, 'клан без кристаллов');
   await fetch(BASE + '/api/admin/player', { method: 'POST', headers: { 'content-type': 'application/json', 'x-admin-key': 'test-admin-key-123' }, body: JSON.stringify({ name: 'Анна', op: 'cry', v: 500 }) });

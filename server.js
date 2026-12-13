@@ -188,6 +188,21 @@ app.post('/api/clan', wrap(async (req, res) => {
   } else return res.json({ err: 'Неизвестное действие' });
   res.json(await clanView(m));
 }));
+/* ---- приглашения друзей в комнату ---- */
+const INV = new Map();
+app.post('/api/invite', wrap(async (req, res) => {
+  if (limited(req, 30)) return res.status(429).json({ err: 'Слишком часто' });
+  const m = await ACC.me(bearer(req)); if (!m) return res.json({ err: 'auth' });
+  const b = req.body || {}, tk = ACC.keyOf(b.to), R = rooms.get(String(b.code || '').toUpperCase());
+  if (!R || R.started || !R.players.some(p => p.key === m.key)) return res.json({ err: 'Вы не в комнате' });
+  if (!((m.acc.soc && m.acc.soc.fr) || []).includes(tk)) return res.json({ err: 'Приглашать можно только друзей' });
+  const L = (INV.get(tk) || []).filter(x => Date.now() - x.at < 300000 && x.from !== m.acc.disp); L.push({ from: m.acc.disp, code: R.code, at: Date.now() }); INV.set(tk, L.slice(-5)); res.json({ ok: 1 });
+}));
+app.get('/api/invites', wrap(async (req, res) => {
+  if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' });
+  const m = await ACC.me(bearer(req)); if (!m) return res.json({ list: [] });
+  const L = (INV.get(m.key) || []).filter(x => { const R = rooms.get(x.code); return Date.now() - x.at < 300000 && R && !R.started; }); INV.set(m.key, L); res.json({ list: L.map(x => ({ from: x.from, code: x.code })) });
+}));
 app.post('/api/buy', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.buy(bearer(req), String((req.body || {}).hero))); }));
 /* ---- панель жалоб: работает только если на сервере задан ADMIN_KEY ---- */
 const ADMIN_KEY = process.env.ADMIN_KEY || '';

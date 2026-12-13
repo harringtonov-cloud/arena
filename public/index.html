@@ -3021,6 +3021,17 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         h('button', { style: 'position:absolute;right:14px;bottom:14px;width:200px;height:64px;border-radius:14px;border:2px solid #fff3c4;background:linear-gradient(#ffd966,#d9962a);color:#4a2c00;font:900 26px inherit;letter-spacing:1px;box-shadow:0 4px 14px rgba(0,0,0,.5)', onclick: modeSheet }, 'ИГРАТЬ'));
       el.style.overflow = 'hidden';
       el.replaceChildren(home);
+      if (AUTH && NET.ok) {
+        var dism = {}, pollT = setInterval(function () {
+          if (!home.isConnected) { clearInterval(pollT); return; }
+          api('/api/invites', null, function (d) {
+            var inv = d && d.list && d.list.filter(function (x) { return !dism[x.code]; })[0]; if (!inv || !home.isConnected || home.querySelector('.invbn')) return;
+            var bn = h('div', { class: 'invbn', style: 'position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:7;background:#1d2c47;border:2px solid #e8c25a;border-radius:14px;padding:8px 12px;display:flex;gap:10px;align-items:center' }, h('span', {}, '👥 ' + inv.from + ' зовёт в бой'),
+              h('button', { class: 'btn primary', style: 'height:32px;padding:0 12px', onclick: function () { joinCode(inv.code); } }, 'Принять'), h('button', { class: 'btn', style: 'height:32px;padding:0 10px', onclick: function () { dism[inv.code] = 1; bn.remove(); } }, '✕'));
+            home.appendChild(bn);
+          });
+        }, 8000);
+      }
     }
     function heroesView() {
       netLeave(); G = null; btns = null; jend(); atkHeld = false;
@@ -3283,6 +3294,21 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         h('b', {}, 'Последние бои'), AUTH ? (rows.length ? rows : h('p', { class: 'note-p' }, 'Пока нет боёв.')) : h('p', { class: 'note-p' }, 'История боёв сохраняется для вошедших в аккаунт.'),
         h('button', { class: 'btn', style: 'margin-top:8px', onclick: function () { pickView(); } }, 'Назад')));
     }
+    function joinCode(code) {
+      var m = { t: 'join', code: code, token: AUTH && AUTH.token, hero: curHero(), spell: store.get('spell', 'heal') };
+      netConnect(function () { netSend(m); }, function (t) { try { alert(t); } catch (e) {} });
+    }
+    function inviteBox(code) {
+      var box = h('div', { class: 'card', style: 'margin:8px 0' }), shown = false;
+      var btn = h('button', { class: 'btn', onclick: function () {
+        if (shown) { box.replaceChildren(btn); shown = false; return; } shown = true;
+        api('/api/social', null, function (d) {
+          var F = ((d && d.friends) || []).filter(function (f) { return f.online && !f.room; });
+          box.replaceChildren(btn, F.length ? F.map(function (f) { var b2 = h('button', { class: 'btn', style: 'height:32px;padding:0 12px', onclick: function () { api('/api/invite', { to: f.name, code: code }, function (r) { b2.textContent = r.ok ? 'Приглашён ✓' : (r.err || 'Ошибка'); }); } }, 'Позвать'); return h('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-top:6px' }, h('span', {}, '🟢 ' + f.name), b2); }) : h('div', { class: 'note-p', style: 'margin-top:6px' }, 'Сейчас нет друзей онлайн.'));
+        });
+      } }, '👥 Пригласить друга');
+      box.appendChild(btn); return box;
+    }
     function selBox(keys, cur, none, cb) {
       var q = h('input', { type: 'search', placeholder: 'Поиск по имени', style: 'width:100%;height:36px;border-radius:10px;border:1px solid #456;background:rgba(255,255,255,.06);color:inherit;padding:0 10px;font:inherit;margin:4px 0' });
       var sel = h('select', { style: 'width:100%;height:40px;border-radius:10px;background:#1c2733;color:#fff;border:1px solid #456;padding:0 8px;font:inherit' });
@@ -3301,7 +3327,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
           R.players.filter(function (p) { return p.team === tm; }).map(function (p) { return h('div', {}, (p.host ? '★ ' : '') + p.name + ' — ' + HEROES[p.hero].n + (p.id === R.you ? ' (вы)' : ''), p.id === R.you ? null : h('button', { class: 'btn', style: 'height:26px;padding:0 8px;margin-left:8px;font-size:12px', onclick: function () { reportView(p.name); } }, '⚠')); }),
           h('button', { class: 'btn', onclick: function () { netSend({ t: 'team', team: tm }); } }, 'Сюда'));
       }
-      el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Комната ' + R.code), h('p', { class: 'note-p' }, 'Ранг: ' + rankOf(SV.rp || 0) + '. Побеждайте онлайн: +25, поражение −15. Герои в команде не повторяются.'), h('p', { class: 'note-p' }, R.startIn !== undefined ? 'Ищем игроков: ' + R.players.length + ' из 6. Старт через ' + R.startIn + ' с, пустые места займут боты.' : 'Скажите код друзьям. Пустые места займут боты.'),
+      el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Комната ' + R.code), AUTH ? inviteBox(R.code) : null, h('p', { class: 'note-p' }, 'Ранг: ' + rankOf(SV.rp || 0) + '. Побеждайте онлайн: +25, поражение −15. Герои в команде не повторяются.'), h('p', { class: 'note-p' }, R.startIn !== undefined ? 'Ищем игроков: ' + R.players.length + ' из 6. Старт через ' + R.startIn + ' с, пустые места займут боты.' : 'Скажите код друзьям. Пустые места займут боты.'),
         col(0), col(1), h('b', {}, 'Бан героя врага (1 на команду):'),
         selBox(Object.keys(HEROES), (R.ban || [])[me.team] || '', 'без бана', function (k) { netSend({ t: 'ban', hero: k || null }); }),
         (R.ban && (R.ban[0] || R.ban[1])) ? h('div', { style: 'color:#ff8a80' }, 'Забанены: ' + [R.ban[0], R.ban[1]].filter(Boolean).map(function (k) { return HEROES[k].n; }).join(', ')) : null,
