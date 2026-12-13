@@ -2936,6 +2936,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       var side = [];
       if (AUTH && NET.ok) side.push(ico('👥', 'Друзья', function () { friendsView(''); }));
       if (NET.ok) side.push(ico('🏆', 'Топ', function () { topView(); }));
+      if (AUTH && NET.ok) side.push(ico('🏅', 'Турнир', function () { tourView(''); }));
       if (AUTH && NET.ok) side.push(ico('🎫', 'Пропуск', function () { passView(''); }));
       if (AUTH && NET.ok) side.push(ico('🛡️', 'Клан', function () { clanScreen(''); }));
       if (AUTH && NET.ok) side.push(ico('🎉', 'Ивенты', function () { eventsView(); }));
@@ -3014,6 +3015,21 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
           h('div', { style: 'background:#223;border-radius:8px;height:14px;overflow:hidden' }, h('div', { style: 'height:100%;background:linear-gradient(90deg,#ffd966,#d9962a);width:' + Math.min(100, (B.xp % 100) * (lv >= 30 ? 0 : 1)) + '%' })),
           h('div', { style: 'font-size:13px;margin:4px 0 8px' }, 'Уровень ' + lv + ' · очков ' + B.xp), res, rows);
         evOv = ov; home.appendChild(ov);
+      }
+      function tourView(msg) {
+        if (evOv) evOv.remove(); var body = h('div', {}, h('p', { class: 'note-p' }, 'Загрузка…'));
+        var ov = h('div', { style: 'position:absolute;inset:0;background:rgba(5,10,25,.94);z-index:6;overflow:auto;padding:12px 14px;box-sizing:border-box' },
+          h('div', { style: 'display:flex;justify-content:space-between;align-items:center' }, h('b', { style: 'font-size:20px' }, '🏅 Турнир недели'), h('button', { style: 'background:none;border:0;color:#fff;font-size:28px', onclick: function () { pickView(); } }, '✕')),
+          h('div', { class: 'note-p', style: 'margin:6px 0' }, 'Очки только за онлайн-бои: победа +10, поражение +2. Неделя с понедельника. Призы за прошлую неделю: 1 место 2000 💎, 2 место 1200, 3 место 800, места 4–10 по 300.'), h('div', { style: 'color:#ffb4a8;min-height:18px' }, msg || ''), body);
+        evOv = ov; home.appendChild(ov);
+        api('/api/tourney', null, function (d) {
+          if (d.err) { body.replaceChildren(h('p', { class: 'note-p' }, d.err === 'auth' ? 'Войдите в аккаунт.' : d.err)); return; }
+          var pv = d.prev || {};
+          body.replaceChildren(
+            pv.rank ? h('div', { class: 'card', style: 'margin-bottom:8px;border-color:#e8c25a' }, h('b', {}, 'Прошлая неделя: ' + pv.rank + ' место'), pv.reward ? (pv.can ? h('button', { class: 'btn primary', style: 'margin-left:10px;height:32px;padding:0 12px', onclick: function () { api('/api/tourney', {}, function (r) { if (r.save) setSave(r.save); tourView(r.err || ''); }); } }, 'Забрать 💎 ' + pv.reward) : h('span', { style: 'margin-left:10px;opacity:.7' }, 'награда получена')) : h('span', { style: 'margin-left:10px;opacity:.7' }, 'без награды')) : null,
+            h('div', { class: 'card', style: 'margin-bottom:8px' }, h('b', {}, 'Ваши очки: ' + d.mine + (d.rank ? ' · место ' + d.rank : ''))),
+            d.top.length ? d.top.map(function (q, i) { return h('div', { style: 'display:flex;justify-content:space-between;padding:6px 4px;border-bottom:1px solid #345' }, h('span', {}, (i + 1) + '. ' + q.n), h('b', {}, q.p)); }) : h('p', { class: 'note-p' }, 'Пока никто не играл на этой неделе.'));
+        });
       }
       var evOv = null;
       function eventsView() {

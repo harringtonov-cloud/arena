@@ -74,6 +74,24 @@ module.exports = function (cfg) {
   const weekend = () => { const d = new Date(Date.now() + 5 * 3600e3).getUTCDay(); return d === 0 || d === 6; };
   const LOGIN = [100, 150, 200, 250, 300, 400, 600], QUESTS = [{ k: 'g', n: 3, r: 150 }, { k: 'w', n: 1, r: 200 }, { k: 'w', n: 3, r: 400 }];
   const BPR = lv => lv === 10 ? { sk: 0 } : lv === 20 ? { sk: 3 } : lv === 30 ? { sk: 5 } : lv % 5 === 0 ? { cry: 400 } : { cry: 50 + lv * 10 };
+  const weekOf = off => { const d = new Date(Date.now() + 5 * 3600e3 + (off || 0) * 7 * 864e5); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
+  function trRoll(s) { const w = weekOf(); if (!s.tr || s.tr.w !== w) { if (s.tr && s.tr.p) s.tl = s.tr; s.tr = { w: w, p: 0 }; } return s.tr; }
+  const TRW = [[1, 2000], [2, 1200], [3, 800], [10, 300]];
+  let trC = { at: 0, v: [] };
+  async function trAll() { if (Date.now() - trC.at < 30000) return trC.v; trC = { at: Date.now(), v: (await list('', 1000)).filter(x => x.data && x.data.save && x.data.disp) }; return trC.v; }
+  async function tourney(tok) {
+    const m = await me(tok); if (!m) return { err: 'auth' }; const s = m.acc.save; trRoll(s); const w = weekOf(), pw = weekOf(-1), all = await trAll();
+    const pts = (a, W) => { const x = a.save; return x.tr && x.tr.w === W ? x.tr.p | 0 : x.tl && x.tl.w === W ? x.tl.p | 0 : 0; };
+    const cur = all.map(x => ({ n: x.data.disp, p: pts(x.data, w), k: x.key })).filter(x => x.p > 0).sort((a, b) => b.p - a.p);
+    const mine = s.tr.p | 0, rank = mine > 0 ? 1 + cur.filter(x => x.p > mine).length : 0;
+    const prev = all.map(x => pts(x.data, pw)).filter(p => p > 0).sort((a, b) => b - a), pm = pts(m.acc, pw), pr = pm > 0 ? 1 + prev.filter(p => p > pm).length : 0;
+    const rw = pr ? (TRW.find(t => pr <= t[0]) || [0, 0])[1] : 0;
+    return { week: w, top: cur.slice(0, 10).map(x => ({ n: x.n, p: x.p })), mine: mine, rank: rank, prev: { rank: pr, reward: rw, can: !!rw && s.tc !== pw } };
+  }
+  async function tourneyClaim(tok) {
+    const t = await tourney(tok); if (t.err) return t; if (!t.prev.can) return { err: 'Награды нет' };
+    const m = await me(tok); m.acc.save.cry += t.prev.reward; m.acc.save.tc = weekOf(-1); await put(m.key, m.acc); return { save: pub(m.acc), t: await tourney(tok) };
+  }
   function bproll(s) { const m = dayOf().slice(0, 7); if (!s.bp || s.bp.s !== m) s.bp = { s: m, xp: 0, c: [] }; return s.bp; }
   function bpAdd(s, win) { const b = bproll(s); b.xp = Math.min(3000, b.xp + (win ? 50 : 25)); }
   function qroll(s) { const d = dayOf(); if (!s.q || s.q.d !== d) s.q = { d: d, g: 0, w: 0, c: [0, 0, 0] }; return s.q; }
@@ -164,7 +182,7 @@ module.exports = function (cfg) {
   /* онлайн-бой: награду считает сервер */
   async function grant(key, gain, win, extra) {
     const a = await get(key); if (!a) return null;
-    if (weekend()) gain *= 2; const q0 = qroll(a.save); q0.g++; if (win) q0.w++; bpAdd(a.save, win);
+    if (weekend()) gain *= 2; const q0 = qroll(a.save); q0.g++; if (win) q0.w++; bpAdd(a.save, win); trRoll(a.save).p += win ? 10 : 2;
     a.save.cry += gain; a.save.games++; if (win) a.save.wins++; a.save.rp = Math.max(0, (a.save.rp | 0) + (win ? 25 : -15)); addHist(a.save, gain, win, extra); a.last = Date.now(); await put(key, a); return pub(a);
   }
   async function claim(tok, id) {
@@ -187,5 +205,5 @@ module.exports = function (cfg) {
     topC = { at: Date.now(), v: L.filter(x => x.data && x.data.save && x.data.disp && (x.data.save.rp | 0) > 0).map(x => ({ n: x.data.disp, rp: x.data.save.rp | 0, w: x.data.save.wins | 0 })).sort((a, b) => b.rp - a.rp).slice(0, 20) };
     return topC.v;
   }
-  return { pass, skin, talent, emblem, chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
+  return { tourney, tourneyClaim, pass, skin, talent, emblem, chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
 };

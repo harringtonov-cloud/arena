@@ -205,6 +205,8 @@ app.get('/api/invites', wrap(async (req, res) => {
 }));
 app.post('/api/skin', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await ACC.skin(bearer(req), String(b.op), +b.i, SKIN_PRICES)); }));
 app.post('/api/pass', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.pass(bearer(req), +((req.body || {}).lv))); }));
+app.get('/api/tourney', wrap(async (req, res) => limited(req, 30) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await ACC.tourney(bearer(req)))));
+app.post('/api/tourney', wrap(async (req, res) => limited(req, 20) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await ACC.tourneyClaim(bearer(req)))));
 app.post('/api/buy', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.buy(bearer(req), String((req.body || {}).hero))); }));
 /* ---- панель жалоб: работает только если на сервере задан ADMIN_KEY ---- */
 const ADMIN_KEY = process.env.ADMIN_KEY || '';
