@@ -126,6 +126,13 @@ module.exports = function (cfg) {
     const r = BPR(lv), s = m.acc.save; if (r.cry) s.cry += r.cry; else { s.skins = s.skins || []; if (!s.skins.includes(r.sk)) s.skins.push(r.sk); else s.cry += 600; }
     b.c.push(lv); await put(m.key, m.acc); return { save: pub(m.acc) };
   }
+  const ACH = { g1: ['games', 1, 100], g10: ['games', 10, 200], g50: ['games', 50, 500], g200: ['games', 200, 1500], w1: ['wins', 1, 100], w10: ['wins', 10, 300], w50: ['wins', 50, 800], k25: ['kills', 25, 200], k250: ['kills', 250, 800], k1000: ['kills', 1000, 2500], h5: ['heroes', 5, 300], h20: ['heroes', 20, 1000], r4: ['tier', 4, 1000] };
+  const achVals = s => ({ games: s.games | 0, wins: s.wins | 0, kills: (s.st && s.st.k) | 0, heroes: Object.keys(s.hs || {}).length, tier: tierOf(s.rp | 0) });
+  async function ach(tok, id) {
+    const m = await me(tok); if (!m) return { err: 'auth' }; const s = m.acc.save, d = ACH[id]; if (!d) return { err: 'Нет такого достижения' };
+    s.ac = s.ac || []; if (s.ac.includes(id)) return { err: 'Уже получено' }; if (achVals(s)[d[0]] < d[1]) return { err: 'Достижение не выполнено' };
+    s.ac.push(id); s.cry += d[2]; await put(m.key, m.acc); return { save: pub(m.acc) };
+  }
   async function chest(tok) {
     const m = await me(tok); if (!m) return { err: 'auth' }; const s = m.acc.save, COST = 500;
     if (s.cry < COST) return { err: 'Нужно 500 кристаллов' };
@@ -133,7 +140,7 @@ module.exports = function (cfg) {
     if (left.length) { hero = left[Math.floor(Math.random() * left.length)]; s.own.push(hero); } else s.cry += 300;
     await put(m.key, m.acc); return { save: pub(m.acc), hero: hero };
   }
-  const pub = a => ({ sl: a.save.sl && !a.save.sl.c && a.save.sl.t ? { s: a.save.sl.s, rw: a.save.sl.t * 300 } : null, bp: (() => { const b = bproll(a.save); return { xp: b.xp, c: b.c, s: b.s }; })(), skins: a.save.skins || [], skin: a.save.skin == null ? -1 : a.save.skin, tal: a.save.tal || null, emb: a.save.emb || null, deals: dealKeys(), ev: evOf(a.save), cry: a.save.cry, own: ['tarn'].concat((a.save.own || []).filter(k => k !== 'tarn' && cfg.priceOf(k) != null)), games: a.save.games, wins: a.save.wins, rp: Math.max(0, a.save.rp | 0), hist: Array.isArray(a.save.hist) ? a.save.hist : [] });
+  const pub = a => ({ av: achVals(a.save), ac: a.save.ac || [], sl: a.save.sl && !a.save.sl.c && a.save.sl.t ? { s: a.save.sl.s, rw: a.save.sl.t * 300 } : null, bp: (() => { const b = bproll(a.save); return { xp: b.xp, c: b.c, s: b.s }; })(), skins: a.save.skins || [], skin: a.save.skin == null ? -1 : a.save.skin, tal: a.save.tal || null, emb: a.save.emb || null, deals: dealKeys(), ev: evOf(a.save), cry: a.save.cry, own: ['tarn'].concat((a.save.own || []).filter(k => k !== 'tarn' && cfg.priceOf(k) != null)), games: a.save.games, wins: a.save.wins, rp: Math.max(0, a.save.rp | 0), hist: Array.isArray(a.save.hist) ? a.save.hist : [] });
 
   async function auth(mode, name, pass) {
     const key = keyOf(name);
@@ -178,7 +185,8 @@ module.exports = function (cfg) {
   }
   /* бой с ботами: награду присылает клиент, поэтому есть потолок и пауза между наградами */
   function addHist(s, gain, win, x) {
-    x = x || {}; const hero = typeof x.hero === 'string' && /^[a-z]{2,12}$/.test(x.hero) ? x.hero : '';
+    x = x || {}; s.st = s.st || { k: 0, d: 0 }; s.st.k += Math.max(0, Math.min(99, Math.floor(+x.k || 0))); s.st.d += Math.max(0, Math.min(99, Math.floor(+x.d || 0)));
+    if (typeof x.hero === 'string' && /^[a-z]{2,12}$/.test(x.hero)) { s.hs = s.hs || {}; if (Object.keys(s.hs).length < 300 || s.hs[x.hero]) s.hs[x.hero] = (s.hs[x.hero] | 0) + 1; } const hero = typeof x.hero === 'string' && /^[a-z]{2,12}$/.test(x.hero) ? x.hero : '';
     const n = v => Math.max(0, Math.min(99, Math.floor(+v || 0)));
     s.hist = (Array.isArray(s.hist) ? s.hist : []).concat([{ at: Date.now(), hero, win: !!win, gain: gain, k: n(x.k), d: n(x.d), on: x.on ? 1 : 0, md: ['rank', 'brawl', 'chaos', 'turbo'].includes(x.md) ? x.md : 'classic' }]).slice(-10);
   }
@@ -216,5 +224,5 @@ module.exports = function (cfg) {
     topC = { at: Date.now(), v: L.filter(x => x.data && x.data.save && x.data.disp && (x.data.save.rp | 0) > 0).map(x => ({ n: x.data.disp, rp: x.data.save.rp | 0, w: x.data.save.wins | 0 })).sort((a, b) => b.rp - a.rp).slice(0, 20) };
     return topC.v;
   }
-  return { seasonClaim, tourney, tourneyClaim, pass, skin, talent, emblem, chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
+  return { ach, seasonClaim, tourney, tourneyClaim, pass, skin, talent, emblem, chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
 };
