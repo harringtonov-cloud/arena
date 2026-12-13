@@ -2933,6 +2933,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       var side = [];
       if (AUTH && NET.ok) side.push(ico('👥', 'Друзья', function () { friendsView(''); }));
       if (NET.ok) side.push(ico('🏆', 'Топ', function () { topView(); }));
+      if (AUTH && NET.ok) side.push(ico('🛡️', 'Клан', function () { clanScreen(''); }));
       if (AUTH && NET.ok) side.push(ico('🎉', 'Ивенты', function () { eventsView(); }));
       side.push(ico('📊', 'Профиль', function () { profileView(); }));
       function shopView() {
@@ -2966,6 +2967,26 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
           EMB.map(function (m) { var lv = E[m[0]] | 0, cost = 200 * (lv + 1); return h('div', { class: 'card', style: 'display:flex;align-items:center;gap:10px;margin-bottom:6px' }, h('span', { style: 'font-size:26px' }, m[1]), h('span', { style: 'flex:1' }, h('b', {}, m[2] + ' · ур. ' + lv), h('div', { class: 'note-p', style: 'margin:0' }, m[3])),
             lv >= 10 ? h('span', { style: 'opacity:.7' }, 'Макс.') : h('button', { class: 'btn primary', style: 'height:34px;padding:0 12px', onclick: function () { api('/api/emblem', { k: m[0] }, function (d) { if (d.save) { setSave(d.save); embView(); } else res.textContent = d.err || 'Ошибка'; }); } }, '💎 ' + cost)); }), res);
         evOv = ov; home.appendChild(ov);
+      }
+      function clanScreen(msg) {
+        if (evOv) evOv.remove();
+        var body = h('div', {}, h('p', { class: 'note-p' }, 'Загрузка…')), err = h('div', { style: 'color:#ffb4a8;min-height:18px' }, msg || '');
+        var ov = h('div', { style: 'position:absolute;inset:0;background:rgba(5,10,25,.94);z-index:6;overflow:auto;padding:12px 14px;box-sizing:border-box' },
+          h('div', { style: 'display:flex;justify-content:space-between;align-items:center' }, h('b', { style: 'font-size:20px' }, '🛡️ Клан'), h('button', { style: 'background:none;border:0;color:#fff;font-size:28px', onclick: function () { pickView(); } }, '✕')), err, body);
+        evOv = ov; home.appendChild(ov);
+        function act(o) { api('/api/clan', o, function (d) { if (d.err) { clanScreen(d.err); } else { if (d.cry != null) SV.cry = d.cry; clanScreen(''); } }); }
+        api('/api/clan', null, function (d) {
+          if (d.err) { body.replaceChildren(h('p', { class: 'note-p' }, d.err === 'auth' ? 'Войдите в аккаунт.' : d.err)); return; }
+          if (d.mine) { var c = d.mine;
+            body.replaceChildren(h('div', { class: 'card', style: 'margin-bottom:8px' }, h('b', { style: 'font-size:18px' }, c.name), h('div', { class: 'note-p', style: 'margin:2px 0 0' }, 'Участников: ' + c.members.length + ' · очки клана: ' + c.rp)),
+              c.members.map(function (q, i) { return h('div', { style: 'display:flex;justify-content:space-between;padding:6px 4px;border-bottom:1px solid #345' }, h('span', {}, (i + 1) + '. ' + q.n + (q.o ? ' 👑' : '')), h('span', { style: 'opacity:.8' }, rankOf(q.rp) + ' · ' + q.rp)); }),
+              h('button', { class: 'btn', style: 'margin-top:10px', onclick: function () { if (confirm('Выйти из клана?')) act({ op: 'leave' }); } }, 'Выйти из клана'));
+          } else {
+            var inp = h('input', { maxlength: '14', placeholder: 'Название клана', style: 'flex:1;height:40px;border-radius:10px;border:1px solid #456;background:rgba(255,255,255,.06);color:inherit;padding:0 10px;font:inherit' });
+            body.replaceChildren(h('div', { class: 'card', style: 'margin-bottom:8px' }, h('b', {}, 'Создать клан · 300 💎'), h('div', { style: 'display:flex;gap:8px;margin-top:6px' }, inp, h('button', { class: 'btn primary', onclick: function () { act({ op: 'create', name: inp.value }); } }, 'Создать'))),
+              h('b', {}, 'Кланы'), (d.list && d.list.length ? d.list.map(function (c) { return h('div', { style: 'display:flex;justify-content:space-between;align-items:center;padding:6px 4px;border-bottom:1px solid #345' }, h('span', {}, c.n + ' · ' + c.c + '/' + c.max), h('button', { class: 'btn', style: 'height:32px;padding:0 12px', onclick: function () { act({ op: 'join', name: c.n }); } }, 'Вступить')); }) : h('p', { class: 'note-p' }, 'Кланов пока нет. Создайте первый.')));
+          }
+        });
       }
       var evOv = null;
       function eventsView() {

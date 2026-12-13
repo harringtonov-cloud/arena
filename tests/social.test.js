@@ -27,6 +27,13 @@ const until = async (f, ms = 5000) => { const t = Date.now(); while (!f()) { if 
   assert((await post('/api/emblem', { k: 'a' }, A.token)).err, 'эмблема без кристаллов');
   const tl = await post('/api/talent', { t: 0, i: 1 }, A.token); assert(tl.save && tl.save.tal[0] === 1, 'талант 1 яруса');
   assert((await post('/api/talent', { t: 2, i: 0 }, A.token)).err, 'ярус закрыт');
+  // кланы
+  assert((await post('/api/clan', { op: 'create', name: 'Волки' }, A.token)).err, 'клан без кристаллов');
+  await fetch(BASE + '/api/admin/player', { method: 'POST', headers: { 'content-type': 'application/json', 'x-admin-key': 'test-admin-key-123' }, body: JSON.stringify({ name: 'Анна', op: 'cry', v: 500 }) });
+  const cr = await post('/api/clan', { op: 'create', name: 'Волки' }, A.token); assert(cr.mine && cr.mine.name === 'Волки' && cr.mine.owner, 'создание клана');
+  const cj = await post('/api/clan', { op: 'join', name: 'волки' }, B.token); assert(cj.mine && cj.mine.members.length === 2, 'вступление в клан');
+  assert((await post('/api/clan', { op: 'join', name: 'Волки' }, C.token)).mine, 'третий участник');
+  const cl2 = await post('/api/clan', { op: 'leave' }, B.token); assert(cl2.list && cl2.list.some(x => x.n === 'Волки' && x.c === 2), 'выход из клана');
 
   // друзья
   assert.equal((await post('/api/friend', { op: 'add', name: 'Борис' }, A.token)).outgoing.length, 1);

@@ -152,6 +152,42 @@ app.post('/api/claim', wrap(async (req, res) => { if (limited(req, 60)) return r
 app.post('/api/chest', wrap(async (req, res) => { if (limited(req, 30)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.chest(bearer(req))); }));
 app.post('/api/emblem', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.emblem(bearer(req), String((req.body || {}).k || ''))); }));
 app.post('/api/talent', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await ACC.talent(bearer(req), +b.t, +b.i)); }));
+/* ---- кланы ---- */
+const CMAX = 30, ckey = n => 'clan:' + ACC.keyOf(n);
+async function clanView(m) {
+  const s = m.acc.save, out = { cry: s.cry };
+  if (s.clan) {
+    const c = await ACC.get(s.clan);
+    if (c && c.members && c.members.includes(m.key)) {
+      const mem = []; for (const k of c.members) { const a = await ACC.get(k); if (a && a.save) mem.push({ n: a.disp, rp: a.save.rp | 0, o: k === c.owner }); }
+      mem.sort((a, b) => (b.o - a.o) || (b.rp - a.rp)); out.mine = { name: c.disp, owner: c.owner === m.key, members: mem, rp: mem.reduce((x, y) => x + y.rp, 0) }; return out;
+    }
+    delete s.clan; await ACC.put(m.key, m.acc);
+  }
+  out.list = (await ACC.list('clan:', 100)).filter(x => x.data && x.data.members).map(x => ({ n: x.data.disp, c: x.data.members.length, max: CMAX })).sort((a, b) => b.c - a.c).slice(0, 30);
+  return out;
+}
+app.get('/api/clan', wrap(async (req, res) => { if (limited(req, 40)) return res.status(429).json({ err: 'Слишком часто' }); const m = await ACC.me(bearer(req)); if (!m) return res.json({ err: 'auth' }); res.json(await clanView(m)); }));
+app.post('/api/clan', wrap(async (req, res) => {
+  if (limited(req, 30)) return res.status(429).json({ err: 'Слишком часто' });
+  const m = await ACC.me(bearer(req)); if (!m) return res.json({ err: 'auth' });
+  const b = req.body || {}, s = m.acc.save, op = b.op;
+  const name = String(b.name || '').trim().replace(/\s+/g, ' ').replace(/[<>&"'\\\/:]/g, '').slice(0, 14);
+  if (op === 'create') {
+    if (s.clan) return res.json({ err: 'Вы уже в клане' }); if (name.length < 3) return res.json({ err: 'Название: от 3 до 14 символов' });
+    if (s.cry < 300) return res.json({ err: 'Создание клана стоит 300 кристаллов' }); const k = ckey(name); if (await ACC.get(k)) return res.json({ err: 'Такое название занято' });
+    s.cry -= 300; s.clan = k; await ACC.put(k, { disp: name, owner: m.key, members: [m.key], created: Date.now() }); await ACC.put(m.key, m.acc);
+  } else if (op === 'join') {
+    if (s.clan) return res.json({ err: 'Вы уже в клане' }); const k = ckey(name), c = await ACC.get(k);
+    if (!c || !c.members) return res.json({ err: 'Клан не найден' }); if (c.members.length >= CMAX) return res.json({ err: 'Клан заполнен' });
+    c.members.push(m.key); s.clan = k; await ACC.put(k, c); await ACC.put(m.key, m.acc);
+  } else if (op === 'leave') {
+    const c = s.clan && await ACC.get(s.clan);
+    if (c && c.members) { c.members = c.members.filter(x => x !== m.key); if (c.owner === m.key && c.members.length) c.owner = c.members[0]; if (c.members.length) await ACC.put(s.clan, c); else await ACC.put(s.clan, { disp: c.disp, dead: 1, members: [] }); }
+    delete s.clan; await ACC.put(m.key, m.acc);
+  } else return res.json({ err: 'Неизвестное действие' });
+  res.json(await clanView(m));
+}));
 app.post('/api/buy', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.buy(bearer(req), String((req.body || {}).hero))); }));
 /* ---- панель жалоб: работает только если на сервере задан ADMIN_KEY ---- */
 const ADMIN_KEY = process.env.ADMIN_KEY || '';
