@@ -79,6 +79,12 @@ module.exports = function (cfg) {
     const all = cfg.keys().filter(k => k !== 'tarn'), d = dayOf(); let x = 7; for (const c of d) x = (x * 31 + c.charCodeAt(0)) % 2147483647;
     const out = []; while (out.length < 4) { x = (x * 48271) % 2147483647; const k = all[x % all.length]; if (!out.includes(k)) out.push(k); } return out;
   }
+  async function emblem(tok, k) {
+    const m = await me(tok); if (!m) return { err: 'auth' }; if (!['a', 'h', 's', 'v'].includes(k)) return { err: 'Нет такой эмблемы' };
+    const s = m.acc.save; s.emb = s.emb || {}; const lv = s.emb[k] | 0; if (lv >= 10) return { err: 'Максимальный уровень' };
+    const cost = 200 * (lv + 1); if (s.cry < cost) return { err: 'Не хватает кристаллов' };
+    s.cry -= cost; s.emb[k] = lv + 1; await put(m.key, m.acc); return { save: pub(m.acc) };
+  }
   async function chest(tok) {
     const m = await me(tok); if (!m) return { err: 'auth' }; const s = m.acc.save, COST = 500;
     if (s.cry < COST) return { err: 'Нужно 500 кристаллов' };
@@ -86,7 +92,7 @@ module.exports = function (cfg) {
     if (left.length) { hero = left[Math.floor(Math.random() * left.length)]; s.own.push(hero); } else s.cry += 300;
     await put(m.key, m.acc); return { save: pub(m.acc), hero: hero };
   }
-  const pub = a => ({ deals: dealKeys(), ev: evOf(a.save), cry: a.save.cry, own: ['tarn'].concat((a.save.own || []).filter(k => k !== 'tarn' && cfg.priceOf(k) != null)), games: a.save.games, wins: a.save.wins, rp: Math.max(0, a.save.rp | 0), hist: Array.isArray(a.save.hist) ? a.save.hist : [] });
+  const pub = a => ({ emb: a.save.emb || null, deals: dealKeys(), ev: evOf(a.save), cry: a.save.cry, own: ['tarn'].concat((a.save.own || []).filter(k => k !== 'tarn' && cfg.priceOf(k) != null)), games: a.save.games, wins: a.save.wins, rp: Math.max(0, a.save.rp | 0), hist: Array.isArray(a.save.hist) ? a.save.hist : [] });
 
   async function auth(mode, name, pass) {
     const key = keyOf(name);
@@ -158,5 +164,5 @@ module.exports = function (cfg) {
     topC = { at: Date.now(), v: L.filter(x => x.data && x.data.save && x.data.disp && (x.data.save.rp | 0) > 0).map(x => ({ n: x.data.disp, rp: x.data.save.rp | 0, w: x.data.save.wins | 0 })).sort((a, b) => b.rp - a.rp).slice(0, 20) };
     return topC.v;
   }
-  return { chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
+  return { emblem, chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
 };
