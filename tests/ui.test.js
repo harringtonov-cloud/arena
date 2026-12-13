@@ -47,7 +47,7 @@ async function player(browser, name) {
   await a.getByRole('button', { name: 'ИГРАТЬ' }).click(); await a.getByRole('button', { name: /Онлайн/ }).click();
   await a.getByRole('button', { name: 'Создать комнату' }).click();
   await a.getByText(/^Комната /).waitFor({ timeout: 20000 });
-  const code = (await a.getByText(/^Комната /).first().innerText()).replace('Комната ', '').trim();
+  const code = (await a.getByText(/^Комната /).first().innerText()).replace('Комната ', '').split(' ')[0].trim();
   // Борис видит комнату друга в списке и заходит по коду
   await b.getByRole('button', { name: /Друзья/ }).click();
   await b.getByText('комната ' + code).waitFor({ timeout: 8000 });
