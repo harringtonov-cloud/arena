@@ -1939,6 +1939,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       });
       function ROLES0() { return NM; }
     })();
+    /* баланс по результатам 600 боёв ботов: ассасины проигрывали (35%), бойцы и поддержка выигрывали (59%) */
+    (function () { var F = { 'Ассасин': [1.35, 1.25], 'Боец': [0.92, 0.93], 'Поддержка': [0.9, 0.9], 'Стрелок': [0.93, 0.93] }; Object.keys(HEROES).forEach(function (k) { var f = F[HEROES[k].role]; if (f) { HEROES[k].hp = Math.round(HEROES[k].hp * f[0]); HEROES[k].dmg = Math.round(HEROES[k].dmg * f[1]); } }); })();
     var ROLES = { 'Танк': '#6b8cb8', 'Боец': '#c9743a', 'Ассасин': '#8a5ac8', 'Маг': '#4c7be0', 'Стрелок': '#3f9d6a', 'Поддержка': '#d0a83a' };
     var SV = { cry: 0, own: ['tarn'], games: 0, wins: 0 };
     var AUTH = store.get('arena-auth', null);
