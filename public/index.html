@@ -1952,7 +1952,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         cb(d || { err: 'Нет ответа' });
       }).catch(function () { cb({ err: 'Нет связи с сервером' }); });
     }
-    function setSave(d) { if (!d) return; SV.cry = +d.cry || 0; SV.own = d.own || ['tarn']; SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.hist = Array.isArray(d.hist) ? d.hist : []; SV.rp = +d.rp || 0; SV.ev = d.ev || null; SV.deals = d.deals || []; SV.emb = d.emb || null; SV.tal = d.tal || null; SV.skins = d.skins || []; SV.skin = d.skin == null ? -1 : d.skin; SV.synced = 1; }
+    function setSave(d) { if (!d) return; SV.cry = +d.cry || 0; SV.own = d.own || ['tarn']; SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.hist = Array.isArray(d.hist) ? d.hist : []; SV.rp = +d.rp || 0; SV.ev = d.ev || null; SV.deals = d.deals || []; SV.emb = d.emb || null; SV.tal = d.tal || null; SV.skins = d.skins || []; SV.bp = d.bp || null; SV.skin = d.skin == null ? -1 : d.skin; SV.synced = 1; }
     function logout() { AUTH = null; store.set('arena-auth', null); SV.synced = 0; SV.cry = 0; SV.own = ['tarn']; SV.games = 0; SV.wins = 0; if (!G || !G.live) pickView(); }
     function loadSave() { if (AUTH) return; try { var d = store.get('arena3', null); if (d && typeof d === 'object') { SV.cry = Math.max(0, +d.cry || 0); SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.own = (Array.isArray(d.own) ? d.own : []).filter(function (k) { return HEROES[k]; }); } } catch (e) {} if (SV.own.indexOf('bront') < 0) SV.own.push('bront'); }
     function writeSave() { if (AUTH) return; try { store.set('arena3', SV); } catch (e) {} }
@@ -2936,6 +2936,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       var side = [];
       if (AUTH && NET.ok) side.push(ico('👥', 'Друзья', function () { friendsView(''); }));
       if (NET.ok) side.push(ico('🏆', 'Топ', function () { topView(); }));
+      if (AUTH && NET.ok) side.push(ico('🎫', 'Пропуск', function () { passView(''); }));
       if (AUTH && NET.ok) side.push(ico('🛡️', 'Клан', function () { clanScreen(''); }));
       if (AUTH && NET.ok) side.push(ico('🎉', 'Ивенты', function () { eventsView(); }));
       side.push(ico('📊', 'Профиль', function () { profileView(); }));
@@ -2999,6 +3000,19 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
             var owned = i < 0 || (SV.skins || []).indexOf(i) > -1, on = SV.skin === i, pt = portrait(hk, i + 1); pt.style.cssText = 'width:80px;height:98px;border-radius:12px';
             var btn = h('button', { class: 'btn' + (on ? ' primary' : ''), style: 'height:32px;padding:0 10px;font-size:13px', onclick: function () { api('/api/skin', { op: owned ? 'equip' : 'buy', i: i }, function (d) { if (d.save) { setSave(d.save); skinView(''); } else skinView(d.err || 'Ошибка'); }); } }, on ? '✓ Надет' : owned ? 'Надеть' : '💎 ' + SKINS[i].price);
             return h('div', { style: 'width:110px;text-align:center;padding:8px;border-radius:14px;border:1px solid ' + (on ? '#e8c25a' : '#456') + ';background:rgba(255,255,255,.06);display:flex;flex-direction:column;align-items:center;gap:4px' }, pt, h('b', { style: 'font-size:13px' }, i < 0 ? 'Обычный' : SKINS[i].n), btn); })));
+        evOv = ov; home.appendChild(ov);
+      }
+      function passView(msg) {
+        if (evOv) evOv.remove(); var B = SV.bp || { xp: 0, c: [] }, lv = Math.min(30, Math.floor(B.xp / 100)), res = h('div', { style: 'color:#ffb4a8;min-height:18px' }, msg || '');
+        var rows = []; for (var i = 1; i <= 30; i++) (function (i) {
+          var got = (B.c || []).indexOf(i) > -1, ok = lv >= i, rw = i === 10 ? '🎨 скин «Золотой»' : i === 20 ? '🎨 скин «Огненный»' : i === 30 ? '🎨 скин «Королевский»' : '💎 ' + (i % 5 === 0 ? 400 : 50 + i * 10);
+          rows.push(h('div', { style: 'display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-bottom:1px solid #345;opacity:' + (ok ? 1 : 0.55) }, h('span', {}, 'Ур. ' + i + ' · ' + rw), got ? h('span', { style: 'opacity:.7' }, '✓') : h('button', { class: 'btn' + (ok ? ' primary' : ''), style: 'height:30px;padding:0 10px;font-size:13px', onclick: function () { if (ok) api('/api/pass', { lv: i }, function (d) { if (d.save) { setSave(d.save); passView(''); } else passView(d.err || 'Ошибка'); }); } }, ok ? 'Забрать' : '🔒')));
+        })(i);
+        var ov = h('div', { style: 'position:absolute;inset:0;background:rgba(5,10,25,.94);z-index:6;overflow:auto;padding:12px 14px;box-sizing:border-box' },
+          h('div', { style: 'display:flex;justify-content:space-between;align-items:center' }, h('b', { style: 'font-size:20px' }, '🎫 Боевой пропуск'), h('button', { style: 'background:none;border:0;color:#fff;font-size:28px', onclick: function () { pickView(); } }, '✕')),
+          h('div', { class: 'note-p', style: 'margin:6px 0' }, 'Сезон длится месяц. За бой: победа +50 очков, поражение +25. Каждые 100 очков — новый уровень (до 30).'),
+          h('div', { style: 'background:#223;border-radius:8px;height:14px;overflow:hidden' }, h('div', { style: 'height:100%;background:linear-gradient(90deg,#ffd966,#d9962a);width:' + Math.min(100, (B.xp % 100) * (lv >= 30 ? 0 : 1)) + '%' })),
+          h('div', { style: 'font-size:13px;margin:4px 0 8px' }, 'Уровень ' + lv + ' · очков ' + B.xp), res, rows);
         evOv = ov; home.appendChild(ov);
       }
       var evOv = null;

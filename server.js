@@ -204,6 +204,7 @@ app.get('/api/invites', wrap(async (req, res) => {
   const L = (INV.get(m.key) || []).filter(x => { const R = rooms.get(x.code); return Date.now() - x.at < 300000 && R && !R.started; }); INV.set(m.key, L); res.json({ list: L.map(x => ({ from: x.from, code: x.code })) });
 }));
 app.post('/api/skin', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await ACC.skin(bearer(req), String(b.op), +b.i, SKIN_PRICES)); }));
+app.post('/api/pass', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.pass(bearer(req), +((req.body || {}).lv))); }));
 app.post('/api/buy', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.buy(bearer(req), String((req.body || {}).hero))); }));
 /* ---- панель жалоб: работает только если на сервере задан ADMIN_KEY ---- */
 const ADMIN_KEY = process.env.ADMIN_KEY || '';
