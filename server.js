@@ -80,6 +80,7 @@ const newCode = () => { let c; do { c = Array.from({ length: 4 }, () => AL[rnd(A
 const send = (ws, o) => { try { if (ws.readyState === 1) ws.send(JSON.stringify(o)); } catch (e) {} };
 const humans = (R, t) => R.players.filter(p => p.team === t).length;
 let PID = 0;
+const SUR_MIN = process.env.ARENA_TEST ? 60 : 10800; /* сдаваться можно после 3-й минуты боя (в тестах меньше) */
 
 function roomInfo(R) {
   R.players.forEach(p => send(p.ws, { t: 'room', mode: R.mode || 'classic', ban: R.ban || [null, null], code: R.code, you: p.id, players: R.players.map(q => ({ id: q.id, name: q.name, hero: q.hero, team: q.team, host: q === R.host, pk: q.picked ? 1 : 0 })), draft: R.draft ? { turn: R.draft.order[R.draft.i], left: Math.max(0, Math.ceil((R.draft.dl - Date.now()) / 1000)), taken: R.players.filter(q => q.picked).map(q => q.hero) } : undefined, startIn: R.pub ? Math.max(0, Math.ceil((R.startAt - Date.now()) / 1000)) : undefined }));
@@ -157,6 +158,11 @@ function award(R) {
     ACC.grant(p.key, gain, win, { hero: u.key, k: u.kills || 0, d: u.deaths || 0, on: 1, rk: R.mode === 'rank' ? 1 : 0, md: R.mode || 'classic' }).then(sv => { if (sv) send(p.ws, { t: 'reward', gain, save: sv }); }).catch(() => {});
   });
 }
+function closeIfEmpty(R) {
+  if (R.players.length || !rooms.has(R.code)) return;
+  if (R.started && R.sim && !R.sim.G().over && R.gone && Object.keys(R.gone).length) return;
+  clearInterval(R.timer); clearInterval(R.tick); clearInterval(R.dtick); rooms.delete(R.code);
+}
 function drop(ws) {
   if (ws.S) { if (ws.R && ws.R.specs) ws.R.specs = ws.R.specs.filter(x => x !== ws); ws.R = null; return; }
   const R = ws.R, p = ws.P; if (!R || !p) return;
@@ -165,10 +171,11 @@ function drop(ws) {
     const u = R.sim.G().hero.find(x => x.pid === p.id); if (u) u.human = false;
     if (p.key && !R.sim.G().over && !p.afk) {
       R.gone = R.gone || {}; R.gone[p.key] = p; clearTimeout(p.penT);
-      p.penT = setTimeout(() => { if (R.gone && R.gone[p.key] === p) { delete R.gone[p.key]; if (R.mode === 'rank') ACC.penalty(p.key).catch(() => {}); } }, 120000);
+      p.penT = setTimeout(() => { if (R.gone && R.gone[p.key] === p) { delete R.gone[p.key]; if (R.mode === 'rank') ACC.penalty(p.key).catch(() => {}); closeIfEmpty(R); } }, 120000);
     }
   }
-  if (!R.players.length) { clearInterval(R.timer); clearInterval(R.tick); clearInterval(R.dtick); rooms.delete(R.code); return; }
+  /* бой идёт, а все вышли: комната живёт, пока кто-то может вернуться (иначе у одиночного игрока обрыв связи = потерянный матч) */
+  if (!R.players.length) { closeIfEmpty(R); return; }
   if (R.host === p) R.host = R.players[0];
   if (!R.started) roomInfo(R);
 }
@@ -181,7 +188,9 @@ app.get('/', page); app.get('/index.html', page);
 if (PUB !== __dirname) app.use(express.static(PUB, { index: false }));
 app.use(express.json({ limit: '4kb' }));
 const hits = new Map();
-const limited = (req, n) => { const k = req.ip + req.path, t = Date.now(), a = (hits.get(k) || []).filter(x => t - x < 60000); a.push(t); hits.set(k, a); return a.length > n; };
+/* За прокси Render req.ip у всех одинаковый, поэтому берём настоящий адрес из заголовков: Cloudflare, иначе последний в X-Forwarded-For */
+const ipOf = req => String(req.get('cf-connecting-ip') || String(req.get('x-forwarded-for') || '').split(',').pop().trim() || req.ip || '').slice(0, 64);
+const limited = (req, n) => { const k = ipOf(req) + req.path, t = Date.now(), a = (hits.get(k) || []).filter(x => t - x < 60000); a.push(t); hits.set(k, a); return a.length > n; };
 setInterval(() => hits.clear(), 600000);
 const bearer = req => String(req.headers.authorization || '').replace(/^Bearer /, '');
 const wrap = f => (req, res) => Promise.resolve(f(req, res)).catch(e => { console.log('api', e.message); res.status(500).json({ err: 'Ошибка сервера, попробуйте ещё раз' }); });
@@ -261,6 +270,7 @@ app.get('/api/live', wrap(async (req, res) => {
 app.get('/api/active', wrap(async (req, res) => { const m = await ACC.me(bearer(req)); if (!m) return res.json({}); for (const Q of rooms.values()) if (Q.started && Q.gone && Q.gone[m.key] && Q.sim && !Q.sim.G().over) return res.json({ code: Q.code }); res.json({}); }));
 app.post('/api/season', wrap(async (req, res) => limited(req, 20) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await ACC.seasonClaim(bearer(req)))));
 app.post('/api/ach', wrap(async (req, res) => limited(req, 40) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await ACC.ach(bearer(req), String((req.body || {}).id || '')))));
+app.post('/api/passwd', wrap(async (req, res) => { if (limited(req, 10)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await ACC.changePass(bearer(req), b.old, b.pass)); }));
 app.post('/api/buy', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.buy(bearer(req), String((req.body || {}).hero))); }));
 /* ---- панель жалоб: работает только если на сервере задан ADMIN_KEY ---- */
 const ADMIN_KEY = process.env.ADMIN_KEY || '';
@@ -427,8 +437,11 @@ function handle(ws, m) {
       if (m.t === 'in') { if (Math.abs(+m.x) > 0.2 || Math.abs(+m.y) > 0.2 || m.a) ws.P.act = Date.now(); const c = v => Math.max(-1.5, Math.min(1.5, +v || 0)); u.inp = { x: c(m.x), y: c(m.y), a: m.a ? 1 : 0 }; }
       else if (!u.dead && m.t === 'skill' && m.i >= 0 && m.i < 3) { var ax = +m.ax, ay = +m.ay, am = Math.hypot(ax, ay); S.castSkill(u, m.i | 0, am > 0.1 && isFinite(am) ? { x: ax / am, y: ay / am } : undefined); }
       else if (m.t === 'surrender') {
-        const Gs = S.G(); if (Gs.t < (process.env.ARENA_TEST ? 60 : 10800)) return; R.sur = R.sur || [new Set(), new Set()]; const t = u.team; R.sur[t].add(ws.P.id);
-        const n = R.players.filter(q => q.team === t).length; if (R.sur[t].size * 2 > n) Gs.over = t === 0 ? 2 : 1;
+        const Gs = S.G(); if (Gs.t < SUR_MIN) return; R.sur = R.sur || [new Set(), new Set()]; const t = u.team, fresh = !R.sur[t].has(ws.P.id); R.sur[t].add(ws.P.id);
+        /* считаем только тех, кто сейчас в бою: голоса ушедших не в счёт */
+        const mates = R.players.filter(q => q.team === t), votes = mates.filter(q => R.sur[t].has(q.id)).length, need = Math.floor(mates.length / 2) + 1;
+        if (votes >= need) Gs.over = t === 0 ? 2 : 1;
+        else if (fresh) mates.forEach(q => send(q.ws, { t: 'chat', n: '', m: ws.P.name + ' предлагает сдаться: ' + votes + ' из ' + need, sys: 1 }));
       }
       else if (m.t === 'heal') S.castSpell(u);
       else if (m.t === 'item') S.useItem(u);

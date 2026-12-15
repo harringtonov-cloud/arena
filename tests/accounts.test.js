@@ -1,0 +1,42 @@
+'use strict';
+/* Аккаунты без сервера: смена пароля, защита от перебора, лимит наград за ботов, сезонная награда. Запуск: node tests/accounts.test.js */
+const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'arena-acc-'));
+delete process.env.SUPABASE_URL; delete process.env.SUPABASE_KEY;
+const ACC = require('../accounts')({ dir: tmp, priceOf: () => 0, keys: () => ['tarn', 'a', 'b', 'c', 'd', 'e'] });
+
+(async () => {
+  // смена пароля
+  const a = await ACC.auth('reg', 'Тест', 'secret1'); assert(a.token, 'регистрация');
+  assert.equal((await ACC.changePass(a.token, 'wrong', 'newpass1')).err, 'Старый пароль неверный');
+  assert.equal((await ACC.changePass(a.token, 'secret1', '123')).err, 'Новый пароль: минимум 6 символов');
+  assert.equal((await ACC.changePass('bad', 'secret1', 'newpass1')).err, 'auth');
+  assert.equal((await ACC.changePass(a.token, 'secret1', 'newpass1')).ok, 1, 'пароль сменён');
+  assert.equal((await ACC.auth('login', 'Тест', 'secret1')).err, 'Неверное имя или пароль', 'старый пароль больше не работает');
+  assert((await ACC.auth('login', 'Тест', 'newpass1')).token, 'новый пароль работает');
+
+  // перебор пароля: после 8 неверных попыток вход закрыт, даже с верным паролем
+  const b = await ACC.auth('reg', 'Взлом', 'secret2'); assert(b.token);
+  for (let i = 0; i < 8; i++) assert.equal((await ACC.auth('login', 'Взлом', 'wrongpass' + i)).err, 'Неверное имя или пароль');
+  assert.match((await ACC.auth('login', 'Взлом', 'secret2')).err, /Слишком много/, 'вход закрыт после перебора');
+  assert.match((await ACC.changePass(b.token, 'wrongpass', 'newpass2')).err, /Слишком много/, 'смена пароля тоже закрыта');
+  assert((await ACC.auth('login', 'Тест', 'newpass1')).token, 'другой аккаунт не пострадал');
+
+  // запись клана не должна падать при входе под её ключом
+  await ACC.put('clan:волки', { disp: 'Волки', owner: 'x', members: ['x'] });
+  assert.equal((await ACC.auth('login', 'clan:волки', 'secret1')).err, 'Неверное имя или пароль');
+
+  // награды за бои с ботами: потолок за сутки
+  const acc = await ACC.get(ACC.keyOf('Тест')); let capped = false;
+  for (let i = 0; i < 9; i++) { acc.last = 0; const r = await ACC.reward(a.token, 700, true, { hero: 'tarn', k: 1, d: 0 }); assert(r.save, 'награда ' + i); if (r.capped) capped = true; }
+  assert.equal(acc.save.bd.g, 5000, 'за сутки не больше 5000 (без учёта выходных)'); assert(capped, 'клиент узнаёт о потолке');
+  acc.last = 0; const over = await ACC.reward(a.token, 300, true, {}); assert.equal(over.gain, 0, 'после потолка кристаллов нет'); assert.equal(acc.save.games, 10, 'бой всё равно засчитан');
+
+  // сезон: не забранная награда начисляется при следующей смене сезона
+  const c = await ACC.auth('reg', 'Сезон', 'secret3'), s = (await ACC.get(ACC.keyOf('Сезон'))).save;
+  s.sea = '2020-01'; s.rp = 500; s.cry = 0; await ACC.me(c.token);
+  assert(s.sl && s.sl.t === 3 && !s.sl.c, 'сезонная награда ждёт'); assert.equal(s.rp, 250, 'очки сгорели наполовину'); assert.equal(s.cry, 0);
+  s.sea = '2020-02'; await ACC.me(c.token);
+  assert.equal(s.cry, 900, 'старая награда начислена сама (3 ранга × 300)'); assert(s.sl.s === '2020-02' && !s.sl.c, 'новая награда ждёт');
+  console.log('аккаунты: пароль, перебор, лимит наград и сезон работают');
+})().then(() => process.exit(0)).catch(e => { console.error('ОШИБКА:', e); process.exit(1); });

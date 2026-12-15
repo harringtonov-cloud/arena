@@ -155,18 +155,37 @@ module.exports = function (cfg) {
       return { token: sign(key), name: acc.disp, save: pub(acc) };
     }
     const acc = await get(key);
-    if (!acc) return { err: 'Неверное имя или пароль' };
+    if (!acc || !acc.salt || !acc.hash) return { err: 'Неверное имя или пароль' };
     if (acc.banned) return { err: 'Аккаунт заблокирован' };
+    const F = fails.get(key), now = Date.now(), live = F && now - F.t < FAIL_WIN;
+    if (live && F.n >= FAIL_MAX) return { err: 'Слишком много неверных паролей. Подождите 10 минут' };
     const h = hashPw(pass, acc.salt);
-    if (!crypto.timingSafeEqual(Buffer.from(h), Buffer.from(acc.hash))) return { err: 'Неверное имя или пароль' };
+    if (!crypto.timingSafeEqual(Buffer.from(h), Buffer.from(acc.hash))) { fails.set(key, { n: (live ? F.n : 0) + 1, t: now }); return { err: 'Неверное имя или пароль' }; }
+    fails.delete(key);
     return { token: sign(key), name: acc.disp, save: pub(acc) };
   }
-  const TIERS = [0, 100, 250, 450, 700, 1000];
+  /* перебор пароля: не больше 8 неверных попыток на аккаунт за 10 минут, с любого адреса */
+  const fails = new Map(), FAIL_MAX = 8, FAIL_WIN = 600000;
+  setInterval(() => { const t = Date.now(); fails.forEach((v, k) => { if (t - v.t > FAIL_WIN) fails.delete(k); }); }, 600000).unref();
+  async function changePass(tok, oldPass, newPass) {
+    const m = await me(tok); if (!m) return { err: 'auth' };
+    const a = m.acc, F = fails.get(m.key), now = Date.now(), live = F && now - F.t < FAIL_WIN;
+    if (live && F.n >= FAIL_MAX) return { err: 'Слишком много неверных паролей. Подождите 10 минут' };
+    if (String(newPass || '').length < 6) return { err: 'Новый пароль: минимум 6 символов' };
+    if (String(newPass).length > 64) return { err: 'Пароль слишком длинный' };
+    if (!a.salt || !a.hash || !crypto.timingSafeEqual(Buffer.from(hashPw(oldPass, a.salt)), Buffer.from(a.hash))) { fails.set(m.key, { n: (live ? F.n : 0) + 1, t: now }); return { err: 'Старый пароль неверный' }; }
+    fails.delete(m.key); a.salt = crypto.randomBytes(16).toString('hex'); a.hash = hashPw(newPass, a.salt); await put(m.key, a);
+    return { ok: 1 };
+  }
+  const BOT_DAY_CAP = 5000, TIERS = [0, 100, 250, 450, 700, 1000];
   const tierOf = rp => { let t = 0; TIERS.forEach((v, i) => { if (rp >= v) t = i; }); return t; };
   /* сезон — календарный месяц: в начале нового очки сгорают наполовину, за достигнутый ранг выдаётся награда */
   function seasonRoll(s) {
     const m = dayOf().slice(0, 7); if (!s.sea) { s.sea = m; return; }
-    if (s.sea !== m) { s.sl = { s: s.sea, t: tierOf(s.rp | 0), c: 0 }; s.rp = Math.floor((s.rp | 0) / 2); s.sea = m; }
+    if (s.sea !== m) {
+      if (s.sl && !s.sl.c && s.sl.t) s.cry = (s.cry | 0) + s.sl.t * 300; /* прошлая награда не забрана — начисляем, чтобы не сгорела */
+      s.sl = { s: s.sea, t: tierOf(s.rp | 0), c: 0 }; s.rp = Math.floor((s.rp | 0) / 2); s.sea = m;
+    }
   }
   async function me(tok) { const k = verify(tok); if (!k) return null; const a = await get(k); if (a && a.save) seasonRoll(a.save); return a && !a.banned ? { key: k, acc: a } : null; }
   async function seasonClaim(tok) {
@@ -195,8 +214,11 @@ module.exports = function (cfg) {
     const s = m.acc.save, now = Date.now();
     if (now - (m.acc.last || 0) < 90000) return { save: pub(m.acc), note: 'Слишком часто' };
     gain = Math.max(0, Math.min(500, Math.floor(+gain || 0)));
+    /* сумму называет клиент, поэтому за сутки с ботов можно получить не больше BOT_DAY_CAP (без учёта выходных) */
+    const today = dayOf(); if (!s.bd || s.bd.d !== today) s.bd = { d: today, g: 0 };
+    const room = Math.max(0, BOT_DAY_CAP - s.bd.g), capped = gain > room; gain = Math.min(gain, room); s.bd.g += gain;
     if (weekend()) gain *= 2; const q0 = qroll(s); q0.g++; if (win) q0.w++; bpAdd(s, win);
-    s.cry += gain; s.games++; if (win) s.wins++; addHist(s, gain, win, extra); m.acc.last = now; await put(m.key, m.acc); return { save: pub(m.acc), gain: gain };
+    s.cry += gain; s.games++; if (win) s.wins++; addHist(s, gain, win, extra); m.acc.last = now; await put(m.key, m.acc); return { save: pub(m.acc), gain: gain, capped: capped };
   }
   /* онлайн-бой: награду считает сервер */
   async function grant(key, gain, win, extra) {
@@ -225,5 +247,5 @@ module.exports = function (cfg) {
     topC = { at: Date.now(), v: L.filter(x => x.data && x.data.save && x.data.disp && (x.data.save.rp | 0) > 0).map(x => ({ n: x.data.disp, rp: x.data.save.rp | 0, w: x.data.save.wins | 0 })).sort((a, b) => b.rp - a.rp).slice(0, 20) };
     return topC.v;
   }
-  return { like, ach, seasonClaim, tourney, tourneyClaim, pass, skin, talent, emblem, chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
+  return { like, changePass, ach, seasonClaim, tourney, tourneyClaim, pass, skin, talent, emblem, chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
 };
