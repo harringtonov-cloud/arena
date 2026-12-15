@@ -82,15 +82,50 @@ const humans = (R, t) => R.players.filter(p => p.team === t).length;
 let PID = 0;
 
 function roomInfo(R) {
-  R.players.forEach(p => send(p.ws, { t: 'room', mode: R.mode || 'classic', ban: R.ban || [null, null], code: R.code, you: p.id, players: R.players.map(q => ({ id: q.id, name: q.name, hero: q.hero, team: q.team, host: q === R.host })), startIn: R.pub ? Math.max(0, Math.ceil((R.startAt - Date.now()) / 1000)) : undefined }));
+  R.players.forEach(p => send(p.ws, { t: 'room', mode: R.mode || 'classic', ban: R.ban || [null, null], code: R.code, you: p.id, players: R.players.map(q => ({ id: q.id, name: q.name, hero: q.hero, team: q.team, host: q === R.host, pk: q.picked ? 1 : 0 })), draft: R.draft ? { turn: R.draft.order[R.draft.i], left: Math.max(0, Math.ceil((R.draft.dl - Date.now()) / 1000)), taken: R.players.filter(q => q.picked).map(q => q.hero) } : undefined, startIn: R.pub ? Math.max(0, Math.ceil((R.startAt - Date.now()) / 1000)) : undefined }));
 }
 function addPlayer(R, ws, m) {
   const A = m._acc, own = ['tarn'].concat(A.acc.save.own.filter(k => k !== 'tarn' && KEYS.includes(k)));
   const p = { rp: (A.acc.save && A.acc.save.rp) | 0, id: ++PID, skin: A.acc.save && A.acc.save.skin >= 0 ? A.acc.save.skin | 0 : -1, emb: (A.acc.save && A.acc.save.emb) || null, tal: (A.acc.save && A.acc.save.tal) || null, ws, key: A.key, bl: (A.acc.soc && A.acc.soc.bl) || [], mute: A.acc.muteUntil || 0, lastChat: 0, spell: ['heal', 'flash', 'purify', 'smite'].includes(m.spell) ? m.spell : 'heal', own, name: A.acc.disp, hero: own.includes(m.hero) ? m.hero : own[0] || KEYS[0], team: humans(R, 0) <= humans(R, 1) ? 0 : 1 };
   R.players.push(p); ws.P = p; ws.R = R; if (!R.host) R.host = p; return p;
 }
+/* пошаговый выбор героев: игроки по очереди (синий, красный, …) занимают героев, один герой на всех */
+const DRAFT_MS = +process.env.DRAFT_MS || 20000;
+const takenBy = (R, k, except) => R.players.some(q => q !== except && q.picked && q.hero === k);
+const banned = (R, p, k) => !!(R.ban && R.ban[1 - p.team] === k);
+function beginDraft(R) {
+  clearInterval(R.tick);
+  const t0 = R.players.filter(p => p.team === 0), t1 = R.players.filter(p => p.team === 1), order = [];
+  for (let i = 0; i < 3; i++) { if (t0[i]) order.push(t0[i].id); if (t1[i]) order.push(t1[i].id); }
+  R.players.forEach(p => { p.picked = false; });
+  R.draft = { order, i: 0, dl: Date.now() + DRAFT_MS };
+  R.dtick = setInterval(() => draftTick(R), 1000); roomInfo(R);
+}
+function draftLock(R, p, hero) {
+  if (!p.own.includes(hero) || takenBy(R, hero, p) || banned(R, p, hero)) return false;
+  p.hero = hero; p.picked = true;
+  R.players.forEach(q => { if (!q.picked && q.hero === hero) q.hero = q.own.find(k => !takenBy(R, k, q) && !banned(R, q, k)) || q.hero; });
+  return true;
+}
+function draftNext(R) {
+  R.draft.i++;
+  while (R.draft.i < R.draft.order.length && !R.players.some(q => q.id === R.draft.order[R.draft.i])) R.draft.i++;
+  R.draft.dl = Date.now() + DRAFT_MS;
+  if (R.draft.i >= R.draft.order.length) { clearInterval(R.dtick); R.draftDone = true; R.draft = null; return startRoom(R); }
+  roomInfo(R);
+}
+function draftTick(R) {
+  if (!R.draft) return clearInterval(R.dtick);
+  const p = R.players.find(q => q.id === R.draft.order[R.draft.i]);
+  if (!p) return draftNext(R);
+  if (Date.now() < R.draft.dl) return roomInfo(R);
+  if (!draftLock(R, p, p.hero)) { const k = p.own.find(x => !takenBy(R, x, p) && !banned(R, p, x)); if (k) draftLock(R, p, k); else p.picked = true; }
+  draftNext(R);
+}
 function startRoom(R) {
-  R.started = true; clearInterval(R.tick);
+  if (R.started || R.draft) return;
+  if (!R.draftDone && (R.mode === 'classic' || R.mode === 'rank') && R.players.length >= 2) return beginDraft(R);
+  R.started = true; clearInterval(R.tick); R.rec = []; R.specs = [];
   const used = new Set(R.players.map(p => p.hero)), slots = [];
   for (let t = 0; t < 2; t++) {
     R.players.filter(p => p.team === t).slice(0, 3).forEach(p => slots.push({ team: t, key: p.hero, pid: p.id, name: p.name, spell: p.spell, emb: p.emb, tal: p.tal, skin: p.skin }));
@@ -109,8 +144,8 @@ function startRoom(R) {
     while (acc >= DT) {
       acc -= DT; S.step(); n++;
       if (n % 600 === 0) R.players.forEach(p => { if (p.key && Date.now() - p.act > 90000) { const u = S.G().hero.find(x => x.pid === p.id); if (u && u.human) { u.human = false; if (!p.afk) { p.afk = 1; if (R.mode === 'rank') ACC.penalty(p.key).catch(() => {}); send(p.ws, { t: 'afk' }); } } } });
-      if (n % 3 === 0 || S.G().over) { const m = JSON.stringify(S.snap()); R.players.forEach(p => { try { if (p.ws.readyState === 1) p.ws.send(m); } catch (e) {} }); }
-      if (S.G().over) { clearInterval(R.timer); setTimeout(() => rooms.delete(R.code), 60000); award(R); break; }
+      if (n % 3 === 0 || S.G().over) { const m = JSON.stringify(S.snap()); R.players.concat(R.specs.map(w => ({ ws: w }))).forEach(p => { try { if (p.ws.readyState === 1) p.ws.send(m); } catch (e) {} }); if (n % 9 === 0 || S.G().over) { R.rec.push(m); if (R.rec.length > 600) R.rec.shift(); } }
+      if (S.G().over) { clearInterval(R.timer); setTimeout(() => rooms.delete(R.code), 600000); award(R); break; }
     }
   }, 10);
 }
@@ -123,6 +158,7 @@ function award(R) {
   });
 }
 function drop(ws) {
+  if (ws.S) { if (ws.R && ws.R.specs) ws.R.specs = ws.R.specs.filter(x => x !== ws); ws.R = null; return; }
   const R = ws.R, p = ws.P; if (!R || !p) return;
   R.players = R.players.filter(q => q !== p); ws.R = ws.P = null;
   if (R.started) {
@@ -132,7 +168,7 @@ function drop(ws) {
       p.penT = setTimeout(() => { if (R.gone && R.gone[p.key] === p) { delete R.gone[p.key]; if (R.mode === 'rank') ACC.penalty(p.key).catch(() => {}); } }, 120000);
     }
   }
-  if (!R.players.length) { clearInterval(R.timer); clearInterval(R.tick); rooms.delete(R.code); return; }
+  if (!R.players.length) { clearInterval(R.timer); clearInterval(R.tick); clearInterval(R.dtick); rooms.delete(R.code); return; }
   if (R.host === p) R.host = R.players[0];
   if (!R.started) roomInfo(R);
 }
@@ -217,6 +253,11 @@ app.post('/api/skin', wrap(async (req, res) => { if (limited(req, 60)) return re
 app.post('/api/pass', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.pass(bearer(req), +((req.body || {}).lv))); }));
 app.get('/api/tourney', wrap(async (req, res) => limited(req, 30) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await ACC.tourney(bearer(req)))));
 app.post('/api/tourney', wrap(async (req, res) => limited(req, 20) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await ACC.tourneyClaim(bearer(req)))));
+app.get('/api/live', wrap(async (req, res) => {
+  const m = await ACC.me(bearer(req)); if (!m) return res.status(401).json({ err: 'auth' });
+  const list = []; rooms.forEach(R => { if (R.pub && R.started && R.sim && !R.sim.G().over) list.push({ code: R.code, mode: R.mode || 'classic', min: Math.floor(R.sim.G().t / 3600), names: R.players.map(p => p.name), watch: R.specs.length }); });
+  res.json({ list: list.slice(0, 20) });
+}));
 app.get('/api/active', wrap(async (req, res) => { const m = await ACC.me(bearer(req)); if (!m) return res.json({}); for (const Q of rooms.values()) if (Q.started && Q.gone && Q.gone[m.key] && Q.sim && !Q.sim.G().over) return res.json({ code: Q.code }); res.json({}); }));
 app.post('/api/season', wrap(async (req, res) => limited(req, 20) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await ACC.seasonClaim(bearer(req)))));
 app.post('/api/ach', wrap(async (req, res) => limited(req, 40) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await ACC.ach(bearer(req), String((req.body || {}).id || '')))));
@@ -307,7 +348,7 @@ wss.on('connection', ws => {
     if (Date.now() - rt > 1000) { rt = Date.now(); rc = 0; } if (++rc > 150) return; if (raw.length > 2000) return;
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || typeof m.t !== 'string') return;
-    if ((m.t === 'create' || m.t === 'join' || m.t === 'quick' || m.t === 'rejoin') && !ws.R) {
+    if ((m.t === 'create' || m.t === 'join' || m.t === 'quick' || m.t === 'rejoin' || m.t === 'spec') && !ws.R) {
       ACC.me(m.token).then(a => { if (!a) return send(ws, { t: 'err', m: 'Войдите в аккаунт', auth: 1 }); if (ws.R) return; m._acc = a; handle(ws, m); }).catch(() => send(ws, { t: 'err', m: 'Ошибка сервера' }));
       return;
     }
@@ -318,9 +359,10 @@ wss.on('connection', ws => {
 function handle(ws, m) {
   {
     let R = ws.R;
+    if (ws.S) return;
     if (m.t === 'create' && !R) { R = { code: newCode(), players: [], host: null, started: false, mode: modeOf(m.mode) }; rooms.set(R.code, R); addPlayer(R, ws, m); roomInfo(R); }
     else if (m.t === 'quick' && !R) {
-      const qm = modeOf(m.mode); let Q = [...rooms.values()].find(r => r.pub && !r.started && r.players.length < 6 && (r.mode || 'classic') === qm && (qm !== 'rank' || Math.abs(r.players.reduce((a, q) => a + q.rp, 0) / r.players.length - ((m._acc.acc.save.rp) | 0)) <= 300));
+      const qm = modeOf(m.mode); let Q = [...rooms.values()].find(r => r.pub && !r.started && !r.draft && r.players.length < 6 && (r.mode || 'classic') === qm && (qm !== 'rank' || Math.abs(r.players.reduce((a, q) => a + q.rp, 0) / r.players.length - ((m._acc.acc.save.rp) | 0)) <= 300));
       if (!Q) {
         Q = { code: newCode(), players: [], host: null, started: false, pub: true, mode: qm, startAt: Date.now() + 60000 }; rooms.set(Q.code, Q);
         Q.tick = setInterval(() => {
@@ -329,6 +371,13 @@ function handle(ws, m) {
         }, 1000);
       }
       addPlayer(Q, ws, m); roomInfo(Q);
+    }
+    else if (m.t === 'spec' && !R) {
+      const J = rooms.get(String(m.code || '').toUpperCase());
+      if (!J || !J.pub || !J.started || !J.sim || J.sim.G().over) return send(ws, { t: 'err', m: 'Бой не найден или уже закончился' });
+      if (J.specs.length >= 20) return send(ws, { t: 'err', m: 'Слишком много зрителей' });
+      const h0 = J.sim.G().hero.find(x => x.human) || J.sim.G().hero[0];
+      ws.R = J; ws.S = 1; J.specs.push(ws); send(ws, { t: 'start', me: h0.i, team: 0, spec: 1 });
     }
     else if (m.t === 'rejoin' && !R) {
       const A = m._acc; let found = null;
@@ -340,7 +389,7 @@ function handle(ws, m) {
     else if (m.t === 'join' && !R) {
       const J = rooms.get(String(m.code || '').toUpperCase());
       if (!J) return send(ws, { t: 'err', m: 'Комната не найдена' });
-      if (J.started) return send(ws, { t: 'err', m: 'Бой уже идёт' });
+      if (J.started || J.draft) return send(ws, { t: 'err', m: 'Бой уже идёт' });
       if (J.players.length >= 6) return send(ws, { t: 'err', m: 'Комната полна' });
       addPlayer(J, ws, m); roomInfo(J);
     } else if (!R) return;
@@ -350,6 +399,9 @@ function handle(ws, m) {
       if (p.mute > now) return send(ws, { t: 'chat', n: '', m: 'Вам запрещено писать в чат.', sys: 1 });
       p.lastChat = now;
       R.players.forEach(q => { if (q === p || !q.bl.includes(p.key)) send(q.ws, { t: 'chat', n: p.name, m: text, team: p.team, me: q === p ? 1 : 0 }); });
+    } else if (m.t === 'replay' && R.started && R.sim && R.sim.G().over && R.rec) {
+      const p = ws.P, now = Date.now(); if (now - (p.lastRp || 0) < 15000) return; p.lastRp = now;
+      try { if (ws.readyState === 1) ws.send('{"t":"replay","f":[' + R.rec.join(',') + ']}'); } catch (e) {}
     } else if (m.t === 'commend' && R.started && R.sim && R.sim.G().over) {
       const p = ws.P, G = R.sim.G(), me = G.hero.find(x => x.pid === p.id), tg = G.hero.find(x => x.i === (m.i | 0));
       R.cm = R.cm || {}; const done = R.cm[p.id] = R.cm[p.id] || new Set();
@@ -361,6 +413,7 @@ function handle(ws, m) {
       const u = R.sim.G().hero.find(x => x.pid === p.id); if (!u || u.dead || !['atk', 'ret', 'help', 'omw', 'care', 'wait', 'nice', 'ty', 'sorry', 'gg'].includes(m.k)) return;
       p.lastPing = now; R.players.forEach(q => { if (q.team === p.team) send(q.ws, { t: 'ping', n: p.name, k: m.k, x: u.x, y: u.y }); });
     } else if (!R.started) {
+      if (R.draft) { const p = ws.P; if (m.t === 'pick' && R.draft.order[R.draft.i] === p.id && draftLock(R, p, String(m.hero))) draftNext(R); return; }
       if (m.t === 'ban' && (m.hero === null || KEYS.includes(m.hero))) {
         R.ban = R.ban || [null, null]; const t = ws.P.team; R.ban[t] = m.hero || null;
         R.players.forEach(q => { if (q.team !== t && q.hero === R.ban[t]) q.hero = q.own.find(k => k !== R.ban[t] && !R.players.some(z => z !== q && z.team === q.team && z.hero === k)) || 'tarn'; });
@@ -374,7 +427,7 @@ function handle(ws, m) {
       if (m.t === 'in') { if (Math.abs(+m.x) > 0.2 || Math.abs(+m.y) > 0.2 || m.a) ws.P.act = Date.now(); const c = v => Math.max(-1.5, Math.min(1.5, +v || 0)); u.inp = { x: c(m.x), y: c(m.y), a: m.a ? 1 : 0 }; }
       else if (!u.dead && m.t === 'skill' && m.i >= 0 && m.i < 3) { var ax = +m.ax, ay = +m.ay, am = Math.hypot(ax, ay); S.castSkill(u, m.i | 0, am > 0.1 && isFinite(am) ? { x: ax / am, y: ay / am } : undefined); }
       else if (m.t === 'surrender') {
-        const Gs = S.G(); if (Gs.t < 10800) return; R.sur = R.sur || [new Set(), new Set()]; const t = u.team; R.sur[t].add(ws.P.id);
+        const Gs = S.G(); if (Gs.t < (process.env.ARENA_TEST ? 60 : 10800)) return; R.sur = R.sur || [new Set(), new Set()]; const t = u.team; R.sur[t].add(ws.P.id);
         const n = R.players.filter(q => q.team === t).length; if (R.sur[t].size * 2 > n) Gs.over = t === 0 ? 2 : 1;
       }
       else if (m.t === 'heal') S.castSpell(u);
