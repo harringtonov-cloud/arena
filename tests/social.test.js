@@ -84,7 +84,7 @@ const until = async (f, ms = 5000) => { const t = Date.now(); while (!f()) { if 
   q2.send(JSON.stringify({ t: 'quick', token: B.token })); await until(() => q2.msgs.some(m => m.t === 'room'));
   const r1 = q1.msgs.filter(m => m.t === 'room').pop(), r2 = q2.msgs.filter(m => m.t === 'room').pop();
   assert.equal(r1.code, r2.code, 'быстрый бой: одна комната');
-  assert.ok(r2.startIn > 0 && r2.startIn <= 20, 'есть обратный отсчёт');
+  assert.ok(r2.startIn > 0 && r2.startIn <= 60, 'есть обратный отсчёт');
   await until(() => q1.msgs.filter(m => m.t === 'room').pop().players.length === 2);
   assert.equal((await get('/api/me', A.token)).save.hist.length, 0, 'история боёв пока пуста');
   [q1, q2].forEach(w => w.close());

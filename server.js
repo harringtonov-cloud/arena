@@ -58,7 +58,7 @@ const mkSim = new Function('rand', 'store', SRC + `
     var ev = EV; EV = [];
     return { t: 's', T: G.t, tk: G.tk, twk: G.twk, open: G.open, o: G.over, u: u, ev: ev };
   }
-  return { initRoom: initRoom, step: step, snap: snap, castSpell: castSpell, useItem: useItem, G: function () { return G; }, castSkill: castSkill, recall: recall, buy: buy, ITEMS: ITEMS, HEROES: HEROES, SKINS: SKINS };
+  return { initRoom: initRoom, step: step, snap: snap, castSpell: castSpell, useItem: useItem, G: function () { return G; }, castSkill: castSkill, recall: recall, buy: buy, sell: sell, ITEMS: ITEMS, HEROES: HEROES, SKINS: SKINS };
 `);
 const noStore = { get: (k, d) => d, set() {} }, rnd = n => Math.floor(Math.random() * n);
 const MODE_IDS = ['classic', 'rank', 'brawl', 'chaos', 'turbo'], modeOf = m => (MODE_IDS.includes(m) ? m : 'classic');
@@ -137,6 +137,7 @@ function drop(ws) {
 }
 
 const app = express();
+app.set('trust proxy', 1);
 const page = (req, res) => res.type('html').send(HTML.replace('<head>', '<head><meta name="arena-server" content="1">'));
 app.get('/health', (req, res) => res.json({ ok: true, game: 'arena', rooms: rooms.size }));
 app.get('/', page); app.get('/index.html', page);
@@ -320,7 +321,7 @@ function handle(ws, m) {
     else if (m.t === 'quick' && !R) {
       const qm = modeOf(m.mode); let Q = [...rooms.values()].find(r => r.pub && !r.started && r.players.length < 6 && (r.mode || 'classic') === qm && (qm !== 'rank' || Math.abs(r.players.reduce((a, q) => a + q.rp, 0) / r.players.length - ((m._acc.acc.save.rp) | 0)) <= 300));
       if (!Q) {
-        Q = { code: newCode(), players: [], host: null, started: false, pub: true, mode: qm, startAt: Date.now() + 20000 }; rooms.set(Q.code, Q);
+        Q = { code: newCode(), players: [], host: null, started: false, pub: true, mode: qm, startAt: Date.now() + 60000 }; rooms.set(Q.code, Q);
         Q.tick = setInterval(() => {
           if (Q.started) return clearInterval(Q.tick);
           if (Date.now() >= Q.startAt || Q.players.length >= 6) { clearInterval(Q.tick); if (Q.players.length) startRoom(Q); } else roomInfo(Q);
@@ -373,6 +374,7 @@ function handle(ws, m) {
       else if (m.t === 'item') S.useItem(u);
       else if (!u.dead && m.t === 'recall') S.recall(u);
       else if (m.t === 'buy') { const it = S.ITEMS.find(x => x.id === m.id); if (it) S.buy(u, it); }
+      else if (!u.dead && m.t === 'sell') S.sell(u, String(m.id));
     }
   }
 }
