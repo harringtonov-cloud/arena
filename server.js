@@ -99,6 +99,7 @@ function startRoom(R) {
     }
   }
   if (R.mode === 'chaos') { const pool = KEYS.slice().sort(() => rnd(2) - 0.5); slots.forEach(s => { s.key = pool.pop(); }); }
+  R.keys = {}; R.players.forEach(p => { if (p.key) R.keys[p.id] = p.key; });
   const S = R.sim = mkSim(rnd, noStore); S.initRoom(slots, R.mode || 'classic');
   R.players.forEach(p => { const u = S.G().hero.find(x => x.pid === p.id); if (u) send(p.ws, { t: 'start', me: u.i, team: p.team }); });
   R.players.forEach(p => { p.act = Date.now(); });
@@ -349,9 +350,15 @@ function handle(ws, m) {
       if (p.mute > now) return send(ws, { t: 'chat', n: '', m: 'Вам запрещено писать в чат.', sys: 1 });
       p.lastChat = now;
       R.players.forEach(q => { if (q === p || !q.bl.includes(p.key)) send(q.ws, { t: 'chat', n: p.name, m: text, team: p.team, me: q === p ? 1 : 0 }); });
+    } else if (m.t === 'commend' && R.started && R.sim && R.sim.G().over) {
+      const p = ws.P, G = R.sim.G(), me = G.hero.find(x => x.pid === p.id), tg = G.hero.find(x => x.i === (m.i | 0));
+      R.cm = R.cm || {}; const done = R.cm[p.id] = R.cm[p.id] || new Set();
+      if (!me || !tg || !tg.pid || tg.pid === p.id || tg.team !== me.team || done.has(tg.pid)) return;
+      const key = (R.keys || {})[tg.pid]; if (!key) return;
+      done.add(tg.pid); ACC.like(key).catch(() => {});
     } else if (m.t === 'ping' && R.started) {
       const p = ws.P, now = Date.now(); if (now - (p.lastPing || 0) < 1500) return;
-      const u = R.sim.G().hero.find(x => x.pid === p.id); if (!u || u.dead || !['atk', 'ret', 'help', 'omw'].includes(m.k)) return;
+      const u = R.sim.G().hero.find(x => x.pid === p.id); if (!u || u.dead || !['atk', 'ret', 'help', 'omw', 'care', 'wait', 'nice', 'ty', 'sorry', 'gg'].includes(m.k)) return;
       p.lastPing = now; R.players.forEach(q => { if (q.team === p.team) send(q.ws, { t: 'ping', n: p.name, k: m.k, x: u.x, y: u.y }); });
     } else if (!R.started) {
       if (m.t === 'ban' && (m.hero === null || KEYS.includes(m.hero))) {

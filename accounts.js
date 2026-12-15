@@ -140,7 +140,7 @@ module.exports = function (cfg) {
     if (left.length) { hero = left[Math.floor(Math.random() * left.length)]; s.own.push(hero); } else s.cry += 300;
     await put(m.key, m.acc); return { save: pub(m.acc), hero: hero };
   }
-  const pub = a => ({ av: achVals(a.save), ac: a.save.ac || [], sl: a.save.sl && !a.save.sl.c && a.save.sl.t ? { s: a.save.sl.s, rw: a.save.sl.t * 300 } : null, bp: (() => { const b = bproll(a.save); return { xp: b.xp, c: b.c, s: b.s }; })(), skins: a.save.skins || [], skin: a.save.skin == null ? -1 : a.save.skin, tal: a.save.tal || null, emb: a.save.emb || null, deals: dealKeys(), ev: evOf(a.save), cry: a.save.cry, own: ['tarn'].concat((a.save.own || []).filter(k => k !== 'tarn' && cfg.priceOf(k) != null)), games: a.save.games, wins: a.save.wins, rp: Math.max(0, a.save.rp | 0), hist: Array.isArray(a.save.hist) ? a.save.hist : [] });
+  const pub = a => ({ lk: a.save.likes | 0, ms: a.save.hs || {}, av: achVals(a.save), ac: a.save.ac || [], sl: a.save.sl && !a.save.sl.c && a.save.sl.t ? { s: a.save.sl.s, rw: a.save.sl.t * 300 } : null, bp: (() => { const b = bproll(a.save); return { xp: b.xp, c: b.c, s: b.s }; })(), skins: a.save.skins || [], skin: a.save.skin == null ? -1 : a.save.skin, tal: a.save.tal || null, emb: a.save.emb || null, deals: dealKeys(), ev: evOf(a.save), cry: a.save.cry, own: ['tarn'].concat((a.save.own || []).filter(k => k !== 'tarn' && cfg.priceOf(k) != null)), games: a.save.games, wins: a.save.wins, rp: Math.max(0, a.save.rp | 0), hist: Array.isArray(a.save.hist) ? a.save.hist : [] });
 
   async function auth(mode, name, pass) {
     const key = keyOf(name);
@@ -194,7 +194,7 @@ module.exports = function (cfg) {
     const m = await me(tok); if (!m) return { err: 'auth' };
     const s = m.acc.save, now = Date.now();
     if (now - (m.acc.last || 0) < 90000) return { save: pub(m.acc), note: 'Слишком часто' };
-    gain = Math.max(0, Math.min(700, Math.floor(+gain || 0)));
+    gain = Math.max(0, Math.min(500, Math.floor(+gain || 0)));
     if (weekend()) gain *= 2; const q0 = qroll(s); q0.g++; if (win) q0.w++; bpAdd(s, win);
     s.cry += gain; s.games++; if (win) s.wins++; addHist(s, gain, win, extra); m.acc.last = now; await put(m.key, m.acc); return { save: pub(m.acc), gain: gain };
   }
@@ -204,6 +204,7 @@ module.exports = function (cfg) {
     if (weekend()) gain *= 2; const q0 = qroll(a.save); q0.g++; if (win) q0.w++; bpAdd(a.save, win); trRoll(a.save).p += win ? 10 : 2;
     a.save.cry += gain; a.save.games++; if (win) a.save.wins++; if (extra && extra.rk) a.save.rp = Math.max(0, (a.save.rp | 0) + (win ? 25 : -15)); addHist(a.save, gain, win, extra); a.last = Date.now(); await put(key, a); return pub(a);
   }
+  async function like(key) { const a = await get(key); if (!a) return; a.save.likes = Math.min(99999, (a.save.likes | 0) + 1); await put(key, a); }
   async function claim(tok, id) {
     const m = await me(tok); if (!m) return { err: 'auth' };
     const s = m.acc.save, q = qroll(s), today = dayOf();
@@ -224,5 +225,5 @@ module.exports = function (cfg) {
     topC = { at: Date.now(), v: L.filter(x => x.data && x.data.save && x.data.disp && (x.data.save.rp | 0) > 0).map(x => ({ n: x.data.disp, rp: x.data.save.rp | 0, w: x.data.save.wins | 0 })).sort((a, b) => b.rp - a.rp).slice(0, 20) };
     return topC.v;
   }
-  return { ach, seasonClaim, tourney, tourneyClaim, pass, skin, talent, emblem, chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
+  return { like, ach, seasonClaim, tourney, tourneyClaim, pass, skin, talent, emblem, chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
 };

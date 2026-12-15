@@ -1954,7 +1954,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         cb(d || { err: 'Нет ответа' });
       }).catch(function () { cb({ err: 'Нет связи с сервером' }); });
     }
-    function setSave(d) { if (!d) return; SV.cry = +d.cry || 0; SV.own = d.own || ['tarn']; SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.hist = Array.isArray(d.hist) ? d.hist : []; SV.rp = +d.rp || 0; SV.ev = d.ev || null; SV.deals = d.deals || []; SV.emb = d.emb || null; SV.tal = d.tal || null; SV.skins = d.skins || []; SV.bp = d.bp || null; SV.sl = d.sl || null; SV.av = d.av || null; SV.ac = d.ac || []; SV.skin = d.skin == null ? -1 : d.skin; SV.synced = 1; }
+    function setSave(d) { if (!d) return; SV.cry = +d.cry || 0; SV.own = d.own || ['tarn']; SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.lk = +d.lk || 0; SV.ms = d.ms || {}; SV.hist = Array.isArray(d.hist) ? d.hist : []; SV.rp = +d.rp || 0; SV.ev = d.ev || null; SV.deals = d.deals || []; SV.emb = d.emb || null; SV.tal = d.tal || null; SV.skins = d.skins || []; SV.bp = d.bp || null; SV.sl = d.sl || null; SV.av = d.av || null; SV.ac = d.ac || []; SV.skin = d.skin == null ? -1 : d.skin; SV.synced = 1; }
     function logout() { AUTH = null; store.set('arena-auth', null); SV.synced = 0; SV.cry = 0; SV.own = ['tarn']; SV.games = 0; SV.wins = 0; if (!G || !G.live) pickView(); }
     function loadSave() { if (AUTH) return; try { var d = store.get('arena3', null); if (d && typeof d === 'object') { SV.cry = Math.max(0, +d.cry || 0); SV.games = +d.games || 0; SV.wins = +d.wins || 0; SV.own = (Array.isArray(d.own) ? d.own : []).filter(function (k) { return HEROES[k]; }); } } catch (e) {} if (SV.own.indexOf('bront') < 0) SV.own.push('bront'); }
     function writeSave() { if (AUTH) return; try { store.set('arena3', SV); } catch (e) {} }
@@ -2851,10 +2851,10 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       var hc = G.P.hcd || 0; btns.heal.textContent = hc > 0 ? String(Math.ceil(hc / 60)) : (SPELLS[G.P.spell] || SPELLS.heal).n;
       btns.heal.style.opacity = hc > 0 ? '.45' : '1';
     }
-    var PINGT = { atk: 'Атакуем!', ret: 'Отступаем!', help: 'Нужна помощь!', omw: 'Иду к вам!' }, PINGC = { atk: '#ff5a5a', ret: '#ffd34d', help: '#ff9a3c', omw: '#5ad2ff' };
-    function addPing(x, y, k, n) { if (!G || !PINGT[k]) return; G.pings = (G.pings || []).slice(-5); G.pings.push({ x: x, y: y, k: k, life: 300 }); feed((n || '') + ': ' + PINGT[k]); }
+    var PINGT = { atk: 'Атакуем!', ret: 'Отступаем!', help: 'Нужна помощь!', omw: 'Иду к вам!', care: 'Осторожно, враг рядом!', wait: 'Подождите меня!', nice: 'Отлично сыграно!', ty: 'Спасибо!', sorry: 'Простите!', gg: 'Хорошая игра!' }, PINGC = { atk: '#ff5a5a', ret: '#ffd34d', help: '#ff9a3c', omw: '#5ad2ff', care: '#ff7043', wait: '#b39ddb', nice: '#81c784', ty: '#81c784', sorry: '#90a4ae', gg: '#fff176' }, PHRASE = { nice: 1, ty: 1, sorry: 1, gg: 1 };
+    function addPing(x, y, k, n) { if (!G || !PINGT[k]) return; if (!PHRASE[k]) { G.pings = (G.pings || []).slice(-5); G.pings.push({ x: x, y: y, k: k, life: 300 }); } feed((n || '') + ': ' + PINGT[k]); }
     function pingMenu() {
-      showOv(h('div', { class: 'card stack', style: 'width:100%;max-width:260px;text-align:center' }, h('b', {}, 'Сигнал команде'),
+      showOv(h('div', { class: 'card stack', style: 'width:100%;max-width:260px;text-align:center;max-height:86vh;overflow-y:auto' }, h('b', {}, 'Сигнал и фразы команде'),
         Object.keys(PINGT).map(function (k) { return h('button', { class: 'btn', style: 'border-color:' + PINGC[k], onclick: function () { closeOv(); if (!G || G.over || G.P.dead) return; if (G.net) netSend({ t: 'ping', k: k }); else addPing(G.P.x, G.P.y, k, G.P.n); } }, PINGT[k]); }),
         h('button', { class: 'btn', onclick: closeOv }, 'Закрыть')));
     }
@@ -2866,6 +2866,10 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       return best ? h('div', { style: 'color:#ffd54f' }, '⭐ MVP: ' + (best.name || HEROES[best.key].n) + ' · ' + (best.kills || 0) + '/' + (best.deaths || 0)) : null;
     }
     function P0team() { return G.P.team; }
+    function likeBtn(u) {
+      var done = (G.liked = G.liked || {})[u.i];
+      return h('button', { class: 'btn', style: 'height:22px;padding:0 6px;font-size:12px;opacity:' + (done ? 0.5 : 1), onclick: function (e) { if (G.liked[u.i]) return; G.liked[u.i] = 1; netSend({ t: 'commend', i: u.i }); e.target.textContent = '👍 ✓'; e.target.style.opacity = 0.5; } }, done ? '👍 ✓' : '👍');
+    }
     function showEnd() {
       if (G.endShown) return; G.endShown = true;
       var P = G.P, win = G.over === (P.team ? 2 : 1), tw = G.twk[P.team], bk = P.bossK || 0, gain = Math.round(((win ? 300 : 100) + P.kills * 20 + tw * 30 + bk * 100) * (G.net ? 1 : (G.dmul || 1)));
@@ -2874,7 +2878,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       else try { loadSave(); SV.cry += gain; SV.games++; if (win) SV.wins++; writeSave(); } catch (e) {}
       showOv(h('div', { class: 'card stack', style: 'width:100%;max-width:340px;text-align:center;max-height:100%;overflow:auto' },
         h('h2', { style: 'margin:0' }, win ? 'Победа!' : 'Поражение'),
-        h('div', { style: 'font-size:12px;text-align:left' }, [0, 1].map(function (t) { return G.hero.filter(function (u) { return u.team === t; }).map(function (u) { return h('div', { style: 'display:flex;justify-content:space-between;padding:2px 4px;border-radius:6px;background:' + (u.team === P.team ? 'rgba(80,140,255,.22)' : 'rgba(255,90,90,.2)') + (u === P ? ';outline:1px solid #e8c25a' : '') }, h('span', {}, (HEROES[u.key] ? HEROES[u.key].n : u.key) + ' · ур.' + (u.lvl || 1)), h('b', {}, (u.kills || 0) + '/' + (u.deaths || 0))); }); })),
+        h('div', { style: 'font-size:12px;text-align:left' }, [0, 1].map(function (t) { return G.hero.filter(function (u) { return u.team === t; }).map(function (u) { return h('div', { style: 'display:flex;justify-content:space-between;padding:2px 4px;border-radius:6px;background:' + (u.team === P.team ? 'rgba(80,140,255,.22)' : 'rgba(255,90,90,.2)') + (u === P ? ';outline:1px solid #e8c25a' : '') }, h('span', {}, (HEROES[u.key] ? HEROES[u.key].n : u.key) + ' · ур.' + (u.lvl || 1)), h('span', {}, (G.net && u.team === P.team && u !== P && u.pn && u.i ? likeBtn(u) : null), h('b', {}, ' ' + (u.kills || 0) + '/' + (u.deaths || 0)))); }); })),
         h('div', {}, 'Убийств команды: ' + G.tk[0] + ' : ' + G.tk[1]),
         h('div', { style: 'color:var(--os-sub)' }, 'Время ' + Math.floor(G.t / 3600) + ':' + pad2(Math.floor(G.t / 60) % 60) + ' · башни ' + G.twk[0] + ':' + G.twk[1] + ' · предметов ' + P.items.length + ' · золото ' + Math.floor(P.gold)),
         mvpLine(win),
@@ -2941,6 +2945,11 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function buyHero(k) {
       try { var C = HEROES[k]; if (SV.own.indexOf(k) > -1 || SV.cry < C.price) return false; SV.cry -= C.price; SV.own.push(k); writeSave(); return true; } catch (e) { return false; }
     }
+    /* мастерство героя: уровень растёт с числом боёв на нём (1 ур. = 1 бой, 2 = 4, 3 = 9 …, максимум 10) */
+    function masteryLine(k) {
+      var g = (SV.ms && SV.ms[k]) | 0, lv = Math.min(10, Math.floor(Math.sqrt(g))), nx = (lv + 1) * (lv + 1);
+      return h('span', { style: 'font-size:12px;color:#e8c25a' }, '⭐ Мастерство ' + lv + (lv >= 10 ? ' (максимум)' : ' · до следующего: ' + (nx - g) + ' боёв'));
+    }
     function heroCard(k) {
       var C = HEROES[k], own = SV.own.indexOf(k) > -1 || C.price === 0, dl = (SV.deals || []).indexOf(k) > -1, price = dl ? Math.floor(C.price * 0.7) : C.price, can = SV.cry >= price, pt = portrait(k);
       var wrap = h('div', { style: 'position:relative;flex:none;width:90px;height:110px' }, pt);
@@ -2953,6 +2962,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
           h('span', { style: 'color:var(--os-sub);font-size:13px' }, C.info),
           h('span', { style: 'font-size:12px;color:var(--os-sub)' }, 'Умения: ' + C.sk.map(function (q) { return q.nm; }).join(', ')),
           h('span', { style: 'font-size:12px;color:var(--os-sub)' }, 'HP ' + C.hp + ' · Урон ' + C.dmg + ' · Дальность ' + C.rng),
+          own && AUTH ? masteryLine(k) : null,
           act));
     }
     function setPc(v) { store.set('pc', v ? 1 : 0); if (v) phone.setAttribute('data-pc', ''); else phone.removeAttribute('data-pc'); }
@@ -3452,7 +3462,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         return h('div', { class: 'card', style: 'display:flex;justify-content:space-between;gap:8px;margin-bottom:6px;color:' + (x.win ? '#4cd68a' : '#ff8a80') }, h('b', {}, x.win ? 'Победа' : 'Поражение'), h('span', { style: 'color:var(--os-sub)' }, hn + ' · ' + x.k + '/' + x.d + (x.on ? ' · онлайн' : '')), h('span', {}, '+' + x.gain + ' 💎'));
       });
       el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Профиль' + (AUTH && AUTH.name ? ': ' + AUTH.name : '')),
-        h('div', { class: 'card stack' }, h('div', {}, '🏆 Ранг: ' + rk + ' · ' + (SV.rp || 0) + ' очков'), SV.sl ? h('button', { class: 'btn primary', style: 'margin:6px 0', onclick: function () { api('/api/season', {}, function (d) { if (d.save) setSave(d.save); profileView(); }); } }, 'Награда за сезон ' + SV.sl.s + ': 💎 ' + SV.sl.rw) : null, h('div', { style: 'font-size:12px;opacity:.7' }, 'Сезон — месяц. В начале нового очки уменьшаются вдвое, а за достигнутый ранг даётся награда.'), h('div', {}, '💎 Кристаллы: ' + SV.cry), h('div', {}, 'Боёв: ' + g + ' · Побед: ' + w + ' · Процент побед: ' + (g ? Math.round(w * 100 / g) : 0) + '%'), h('div', {}, 'Героев: ' + own.length + ' из ' + Object.keys(HEROES).length)),
+        h('div', { class: 'card stack' }, h('div', {}, '🏆 Ранг: ' + rk + ' · ' + (SV.rp || 0) + ' очков'), h('div', {}, '👍 Благодарностей от союзников: ' + (SV.lk | 0)), SV.sl ? h('button', { class: 'btn primary', style: 'margin:6px 0', onclick: function () { api('/api/season', {}, function (d) { if (d.save) setSave(d.save); profileView(); }); } }, 'Награда за сезон ' + SV.sl.s + ': 💎 ' + SV.sl.rw) : null, h('div', { style: 'font-size:12px;opacity:.7' }, 'Сезон — месяц. В начале нового очки уменьшаются вдвое, а за достигнутый ранг даётся награда.'), h('div', {}, '💎 Кристаллы: ' + SV.cry), h('div', {}, 'Боёв: ' + g + ' · Побед: ' + w + ' · Процент побед: ' + (g ? Math.round(w * 100 / g) : 0) + '%'), h('div', {}, 'Героев: ' + own.length + ' из ' + Object.keys(HEROES).length)),
         h('button', { class: 'btn', onclick: function () { topView(); } }, '🏆 Лучшие игроки'),
         h('b', {}, 'Последние бои'), AUTH ? (rows.length ? rows : h('p', { class: 'note-p' }, 'Пока нет боёв.')) : h('p', { class: 'note-p' }, 'История боёв сохраняется для вошедших в аккаунт.'),
         h('button', { class: 'btn', style: 'margin-top:8px', onclick: function () { pickView(); } }, 'Назад')));
