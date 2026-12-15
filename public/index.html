@@ -1960,22 +1960,22 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function writeSave() { if (AUTH) return; try { store.set('arena3', SV); } catch (e) {} }
     loadSave();
     var ITEMS = [
-      { id: 'sword', n: 'Меч', cost: 300, d: '+18 к урону', f: function (u) { u.dmg += 18; } },
-      { id: 'armor', n: 'Латы', cost: 300, d: '+200 к здоровью', f: function (u) { u.mhp += 200; u.hp += 200; } },
-      { id: 'boots', n: 'Сапоги', cost: 250, d: '+скорость бега', f: function (u) { u.sp += 0.2; } },
-      { id: 'staff', n: 'Посох', cost: 350, d: '+25% к силе умений', f: function (u) { u.amp += 0.25; } },
-      { id: 'fang', n: 'Клык', cost: 400, d: 'Вампиризм 12%', f: function (u) { u.vamp += 0.12; } },
-      { id: 'blade', n: 'Клинок', cost: 600, d: '+35 к урону', f: function (u) { u.dmg += 35; } },
-      { id: 'plate', n: 'Доспех', cost: 600, d: '+450 к здоровью', f: function (u) { u.mhp += 450; u.hp += 450; } },
-      { id: 'tome', n: 'Том', cost: 550, d: '+45% к силе умений', f: function (u) { u.amp += 0.45; } },
-      { id: 'wing', n: 'Крылья', cost: 450, d: '+скорость бега (сильнее)', f: function (u) { u.sp += 0.35; } },
-      { id: 'heart', n: 'Сердце', cost: 700, d: '+300 здоровья, +10 урона', f: function (u) { u.mhp += 300; u.hp += 300; u.dmg += 10; } },
-      { id: 'crown', n: 'Венец', cost: 650, d: '−20% перезарядки, +15% силы', f: function (u) { u.cdr = Math.min(0.45, u.cdr + 0.2); u.amp += 0.15; } },
-      { id: 'horn', n: 'Рог ветра', cost: 500, d: 'Актив: ускорение на 3 с (перезарядка 30 с)', f: function (u) { u.act = { k: 'speed', cd: 0, max: 1800 }; } },
-      { id: 'amulet', n: 'Амулет чистоты', cost: 450, d: 'Актив: снимает оглушение и замедление (25 с)', f: function (u) { u.act = { k: 'purify', cd: 0, max: 1500 }; } },
-      { id: 'locket', n: 'Кулон жизни', cost: 500, d: 'Актив: лечит 25% здоровья (35 с)', f: function (u) { u.act = { k: 'heal', cd: 0, max: 2100 }; } },
-      { id: 'aegis', n: 'Эгида', cost: 650, d: 'Актив: на 3 с получаете на 60% меньше урона (40 с)', f: function (u) { u.act = { k: 'shield', cd: 0, max: 2400 }; } },
-      { id: 'ring', n: 'Кольцо', cost: 350, d: '−15% перезарядки умений', f: function (u) { u.cdr = Math.min(0.45, u.cdr + 0.15); } }
+      { id: 'sword', n: 'Меч', cost: 300, d: '+18 к урону', f: function (u) { u.dmg += 18; } , r: function (u) { u.dmg -= 18; } },
+      { id: 'armor', n: 'Латы', cost: 300, d: '+200 к здоровью', f: function (u) { u.mhp += 200; u.hp += 200; } , r: function (u) { u.mhp -= 200; u.hp = Math.min(u.hp, u.mhp); } },
+      { id: 'boots', n: 'Сапоги', cost: 250, d: '+скорость бега', f: function (u) { u.sp += 0.2; } , r: function (u) { u.sp -= 0.2; } },
+      { id: 'staff', n: 'Посох', cost: 350, d: '+25% к силе умений', f: function (u) { u.amp += 0.25; } , r: function (u) { u.amp -= 0.25; } },
+      { id: 'fang', n: 'Клык', cost: 400, d: 'Вампиризм 12%', f: function (u) { u.vamp += 0.12; } , r: function (u) { u.vamp -= 0.12; } },
+      { id: 'blade', n: 'Клинок', cost: 600, d: '+35 к урону', f: function (u) { u.dmg += 35; } , r: function (u) { u.dmg -= 35; } },
+      { id: 'plate', n: 'Доспех', cost: 600, d: '+450 к здоровью', f: function (u) { u.mhp += 450; u.hp += 450; } , r: function (u) { u.mhp -= 450; u.hp = Math.min(u.hp, u.mhp); } },
+      { id: 'tome', n: 'Том', cost: 550, d: '+45% к силе умений', f: function (u) { u.amp += 0.45; } , r: function (u) { u.amp -= 0.45; } },
+      { id: 'wing', n: 'Крылья', cost: 450, d: '+скорость бега (сильнее)', f: function (u) { u.sp += 0.35; } , r: function (u) { u.sp -= 0.35; } },
+      { id: 'heart', n: 'Сердце', cost: 700, d: '+300 здоровья, +10 урона', f: function (u) { u.mhp += 300; u.hp += 300; u.dmg += 10; } , r: function (u) { u.mhp -= 300; u.hp = Math.min(u.hp, u.mhp); u.dmg -= 10; } },
+      { id: 'crown', n: 'Венец', cost: 650, d: '−20% перезарядки, +15% силы', f: function (u) { u.cdr = Math.min(0.45, u.cdr + 0.2); u.amp += 0.15; } , r: function (u) { u.cdr = Math.max(0, u.cdr - 0.2); u.amp -= 0.15; } },
+      { id: 'horn', n: 'Рог ветра', cost: 500, d: 'Актив: ускорение на 3 с (перезарядка 30 с)', f: function (u) { u.act = { k: 'speed', cd: 0, max: 1800 }; } , r: function (u) { if (u.act && u.act.k === 'speed') u.act = null; } },
+      { id: 'amulet', n: 'Амулет чистоты', cost: 450, d: 'Актив: снимает оглушение и замедление (25 с)', f: function (u) { u.act = { k: 'purify', cd: 0, max: 1500 }; } , r: function (u) { if (u.act && u.act.k === 'purify') u.act = null; } },
+      { id: 'locket', n: 'Кулон жизни', cost: 500, d: 'Актив: лечит 25% здоровья (35 с)', f: function (u) { u.act = { k: 'heal', cd: 0, max: 2100 }; } , r: function (u) { if (u.act && u.act.k === 'heal') u.act = null; } },
+      { id: 'aegis', n: 'Эгида', cost: 650, d: 'Актив: на 3 с получаете на 60% меньше урона (40 с)', f: function (u) { u.act = { k: 'shield', cd: 0, max: 2400 }; } , r: function (u) { if (u.act && u.act.k === 'shield') u.act = null; } },
+      { id: 'ring', n: 'Кольцо', cost: 350, d: '−15% перезарядки умений', f: function (u) { u.cdr = Math.min(0.45, u.cdr + 0.15); } , r: function (u) { u.cdr = Math.max(0, u.cdr - 0.15); } }
     ];
     var CAMPS = [[170, 350, 'red'], [350, 170, 'blue'], [270, 200], [630, 450, 'red'], [450, 630, 'blue'], [530, 600]].map(function (q) { var w = S2W(q[0], q[1]); return { x: w.x, y: w.y, b: 0, buf: q[2] || null }; });
     var REQ = [1, 2, 4];
@@ -2235,8 +2235,13 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       return true;
     }
     function buy(u, it) {
-      if (u.gold < it.cost) return false;
+      if (u.gold < it.cost || u.items.length >= 6) return false;
       u.gold -= it.cost; u.items.push(it.id); it.f(u); return true;
+    }
+    function sell(u, id) {
+      var i = u.items.lastIndexOf(id), it = ITEMS.find(function (x) { return x.id === id; });
+      if (i < 0 || !it || !it.r) return false;
+      u.items.splice(i, 1); it.r(u); u.gold += Math.round(it.cost * 0.7); return true;
     }
     function minion(u) {
       var t = nearest(u, 70);
@@ -2889,7 +2894,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         } }, '⭐ Купить рекомендуемое для роли'),
         h('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:6px' }, ITEMS.map(function (it) {
           return h('div', { class: 'row' }, h('span', {}, h('b', {}, it.n), h('br'), h('small', { style: 'color:var(--os-sub)' }, it.d)),
-            h('button', { class: 'btn', style: 'height:36px;padding:0 14px;opacity:' + (P.gold >= it.cost ? 1 : 0.45), onclick: function () { if (G.net) { netSend({ t: 'buy', id: it.id }); setTimeout(renderShop, 300); } else { buy(P, it); renderShop(); } } }, String(it.cost)));
+            h('span', { style: 'display:flex;gap:4px' }, P.items.indexOf(it.id) > -1 ? h('button', { class: 'btn', style: 'height:36px;padding:0 10px;border-color:#ff8a80', onclick: function () { if (G.net) { netSend({ t: 'sell', id: it.id }); setTimeout(renderShop, 300); } else { sell(P, it.id); renderShop(); } } }, 'Продать +' + Math.round(it.cost * 0.7)) : null, h('button', { class: 'btn', style: 'height:36px;padding:0 14px;opacity:' + (P.gold >= it.cost && P.items.length < 6 ? 1 : 0.45), onclick: function () { if (G.net) { netSend({ t: 'buy', id: it.id }); setTimeout(renderShop, 300); } else { buy(P, it); renderShop(); } } }, String(it.cost))));
         })),
         h('button', { class: 'btn primary', onclick: closeOv }, 'Закрыть')));
     }
@@ -3491,7 +3496,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         (R.ban && (R.ban[0] || R.ban[1])) ? h('div', { style: 'color:#ff8a80' }, 'Забанены: ' + [R.ban[0], R.ban[1]].filter(Boolean).map(function (k) { return HEROES[k].n; }).join(', ')) : null,
         h('b', {}, 'Ваш герой (только купленные):'),
         selBox(SV.own.filter(function (k) { return HEROES[k]; }), me.hero, '', function (k) { if (k) netSend({ t: 'hero', hero: k }); }),
-        me.host ? h('button', { class: 'btn primary', onclick: function () { netSend({ t: 'start' }); } }, 'Начать бой') : h('div', { style: 'color:var(--os-sub)' }, 'Ждём, пока хозяин начнёт…'),
+        me.host ? h('button', { class: 'btn primary', onclick: function () { netSend({ t: 'start' }); } }, R.startIn !== undefined ? 'Пропустить ожидание и начать' : 'Начать бой') : h('div', { style: 'color:var(--os-sub)' }, 'Ждём, пока хозяин начнёт…'),
         chatBox(),
         h('button', { class: 'btn', style: 'margin-top:8px', onclick: function () { onlineView(); } }, 'Выйти из комнаты')));
     }
