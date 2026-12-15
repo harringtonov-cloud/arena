@@ -47,6 +47,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
   #phone { height: min(860px, calc(100% - 32px)); border-radius: 38px; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0,0,0,.5); }
 }
 
+#phone[data-pc] button[data-key]::after, #phone[data-pc] div[data-key]::after { content: attr(data-key); position: absolute; right: -4px; top: -8px; background: #fff; color: #111; border-radius: 6px; font: 700 11px/1 var(--fu); padding: 3px 5px; box-shadow: 0 1px 4px rgba(0,0,0,.5); pointer-events: none; }
+#phone[data-pc] div[data-key]::after { right: auto; left: 50%; top: -12px; transform: translateX(-50%); white-space: nowrap; }
 #phone[data-pc] { max-width: none; width: 100%; height: 100%; border-radius: 0; border: 0; box-shadow: none; }
 #wall { position: absolute; inset: 0; z-index: -1; }
 #status { position: absolute; inset: 0 0 auto 0; height: 32px; z-index: 30; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 13px; font-weight: 500; color: var(--bar-fg); cursor: pointer; }
@@ -2858,7 +2860,13 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         Object.keys(PINGT).map(function (k) { return h('button', { class: 'btn', style: 'border-color:' + PINGC[k], onclick: function () { closeOv(); if (!G || G.over || G.P.dead) return; if (G.net) netSend({ t: 'ping', k: k }); else addPing(G.P.x, G.P.y, k, G.P.n); } }, PINGT[k]); }),
         h('button', { class: 'btn', onclick: closeOv }, 'Закрыть')));
     }
-    function showOv(node) { ov.replaceChildren(node); ov.style.display = 'flex'; }
+    /* side = true: панель сбоку без затемнения, поле боя остаётся видимым и управляемым (лавка в онлайн-бое) */
+    function showOv(node, side) {
+      ov.replaceChildren(node); ov.style.display = 'flex';
+      ov.style.background = side ? 'transparent' : 'rgba(0,0,0,.62)'; ov.style.pointerEvents = side ? 'none' : '';
+      ov.style.justifyContent = side ? 'flex-end' : 'center'; ov.style.alignItems = side ? 'flex-start' : 'center'; ov.style.padding = side ? '56px 10px 10px' : '12px';
+      node.style.pointerEvents = 'auto';
+    }
     function closeOv() { ov.style.display = 'none'; if (G) G.paused = false; }
     function mvpLine(win) {
       var wt = win ? P0team() : 1 - P0team(), best = null, sc = -1e9;
@@ -2891,7 +2899,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     }
     function renderShop() {
       var P = G.P;
-      showOv(h('div', { class: 'card', style: 'width:100%;max-width:440px;max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:6px' },
+      showOv(h('div', { class: 'card', style: 'width:100%;max-width:' + (G.net ? '330px' : '440px') + ';max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:6px' + (G.net ? ';background:rgba(18,24,34,.9)' : '') },
         h('b', {}, 'Лавка. Золото: ' + Math.floor(P.gold) + '. Куплено предметов: ' + P.items.length),
         h('button', { class: 'btn primary', onclick: function () {
           var BUILD = { 'Танк': ['boots', 'armor', 'plate', 'heart', 'aegis'], 'Боец': ['boots', 'sword', 'fang', 'blade', 'plate'], 'Ассасин': ['boots', 'sword', 'blade', 'fang', 'wing'], 'Маг': ['boots', 'staff', 'ring', 'tome', 'crown'], 'Стрелок': ['boots', 'sword', 'fang', 'blade', 'wing'], 'Поддержка': ['boots', 'armor', 'locket', 'ring', 'heart'] }[HEROES[P.key].role] || ['boots', 'sword', 'armor'];
@@ -2902,13 +2910,14 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
           return h('div', { class: 'row' }, h('span', {}, h('b', {}, it.n), h('br'), h('small', { style: 'color:var(--os-sub)' }, it.d)),
             h('span', { style: 'display:flex;gap:4px' }, P.items.indexOf(it.id) > -1 ? h('button', { class: 'btn', style: 'height:36px;padding:0 10px;border-color:#ff8a80', onclick: function () { if (G.net) { netSend({ t: 'sell', id: it.id }); setTimeout(renderShop, 300); } else { sell(P, it.id); renderShop(); } } }, 'Продать +' + Math.round(it.cost * 0.7)) : null, h('button', { class: 'btn', style: 'height:36px;padding:0 14px;opacity:' + (P.gold >= it.cost && P.items.length < 6 ? 1 : 0.45), onclick: function () { if (G.net) { netSend({ t: 'buy', id: it.id }); setTimeout(renderShop, 300); } else { buy(P, it); renderShop(); } } }, String(it.cost))));
         })),
-        h('button', { class: 'btn primary', onclick: closeOv }, 'Закрыть')));
+        h('button', { class: 'btn primary', onclick: closeOv }, 'Закрыть (B)')), !!G.net);
     }
     function openShop() { if (!G || G.over) return; G.paused = !G.net; renderShop(); }
     function openPause() {
       if (!G || G.over) return; G.paused = !G.net;
       showOv(h('div', { class: 'card stack', style: 'width:100%;max-width:300px;text-align:center' }, h('h2', { style: 'margin:0' }, G.net ? 'Меню (бой идёт)' : 'Пауза'),
         h('button', { class: 'btn primary', onclick: closeOv }, 'Продолжить'),
+        phone.hasAttribute('data-pc') ? h('div', { style: 'text-align:left;font-size:12px;color:var(--os-sub);line-height:1.6' }, 'Клавиши: WASD/стрелки — движение, Пробел — атака, 1 2 3 — умения, F — лечение, E — предмет, R — возврат, G — сигнал, B — лавка, P — меню, C — чат. Мышью: нажимайте кнопки, умения можно тянуть для прицела.') : null,
         h('button', { class: 'btn', onclick: function () { store.set('sound', store.get('sound', '1') === '1' ? '0' : '1'); openPause(); } }, store.get('sound', '1') === '1' ? '🔊 Звук: вкл' : '🔇 Звук: выкл'),
         h('button', { class: 'btn', style: G.t < 10800 ? 'opacity:.5' : '', onclick: function () { if (G.t < 10800) { alert('Сдаться можно после 3-й минуты боя'); return; } if (!confirm('Сдаться?')) return; if (G.net) { netSend({ t: 'surrender' }); closeOv(); } else { G.over = 2; closeOv(); } } }, '🏳️ Сдаться'),
         h('button', { class: 'btn', onclick: function () { pickView(); } }, 'Выйти из матча')));
@@ -2923,6 +2932,9 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     }
     function jend() { joyOn = false; jx = 0; jy = 0; if (knob) knob.style.transform = ''; }
     function doSkill(i, a) { if (G && G.live && !G.paused && !G.over) { if (G.net) netSend({ t: 'skill', i: i, ax: a ? a.x : 0, ay: a ? a.y : 0 }); else castSkill(G.P, i, a || undefined); } }
+    function doItemKey() { if (G && G.live && !G.paused && !G.over) { if (G.net) netSend({ t: 'item' }); else useItem(G.P); } }
+    function doRecallKey() { if (G && G.live && !G.paused && !G.over) { if (G.net) netSend({ t: 'recall' }); else recall(G.P); } }
+    function doChatKey() { if (!G || !G.net) return; var t = prompt('Сообщение команде и соперникам', ''); if (t && t.trim()) netSend({ t: 'chat', m: t.trim() }); }
     function doHealKey() { if (G && G.live && !G.paused && !G.over) { if (G.net) netSend({ t: 'heal' }); else doHeal(); } }
     function kd(e) {
       if (el.hidden) return;
@@ -2931,6 +2943,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       if (!e.repeat && G && G.live) {
         if (k === '1' || k === 'j') doSkill(0); else if (k === '2' || k === 'k') doSkill(1); else if (k === '3' || k === 'l') doSkill(2);
         else if (k === 'f' || k === 'h') doHealKey(); else if (k === 'b') { if (ov && ov.style.display === 'flex') closeOv(); else openShop(); }
+        else if (k === 'e') doItemKey(); else if (k === 'r') doRecallKey(); else if (k === 'g') { if (ov && ov.style.display === 'flex') closeOv(); else pingMenu(); }
+        else if (k === 'p') { if (ov && ov.style.display === 'flex') closeOv(); else openPause(); } else if (k === 'c') doChatKey();
       }
     }
     function ku(e) { keys[e.key.length === 1 ? e.key.toLowerCase() : e.key] = false; }
@@ -3285,13 +3299,15 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       var chatB = null, chatOv = null;
       if (net) {
         chatB = rb('💬', 'right:106px;top:8px', 42, 'Чат');
-        chatB.addEventListener('click', function () { var t = prompt('Сообщение команде и соперникам', ''); if (t && t.trim()) netSend({ t: 'chat', m: t.trim() }); });
+        chatB.addEventListener('click', doChatKey);
         chatOv = h('div', { style: 'position:absolute;left:50%;top:6px;transform:translateX(-50%);max-width:46%;font:12px var(--fu);color:#fff;text-shadow:0 1px 2px #000;pointer-events:none;z-index:4' });
         NET.ovEl = chatOv; NET.logEl = null; setTimeout(chatPaint, 0);
       }
       ov = h('div', { style: 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.62);padding:12px;box-sizing:border-box;z-index:5' });
       btns = { sk: [s1, s2, s3], heal: heal, item: itemB };
       box = h('div', { style: boxStyle(cw) }, cv, joy, atk, s1, s2, s3, heal, recB, itemB, pingB, shopB, pauseB, chatB, chatOv, ov);
+      [[atk, 'Пробел'], [s1, '1'], [s2, '2'], [s3, '3'], [heal, 'F'], [recB, 'R'], [itemB, 'E'], [pingB, 'G'], [shopB, 'B'], [pauseB, 'P'], [chatB, 'C'], [joy, 'WASD']].forEach(function (q) { if (q[0]) q[0].setAttribute('data-key', q[1]); });
+      box.addEventListener('contextmenu', function (e) { e.preventDefault(); });
       el.replaceChildren(box);
       G.live = true; if (!net) { draw(); updBtns(); }
     }
