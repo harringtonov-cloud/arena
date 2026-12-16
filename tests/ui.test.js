@@ -27,6 +27,12 @@ async function player(browser, name) {
   const browser = await chromium.launch();
   const a = await player(browser, 'Анна'), b = await player(browser, 'Борис'); globalThis.PG = { a, b };
 
+  // смена пароля кнопкой на главном экране
+  await b.getByRole('button', { name: /Пароль/ }).first().click();
+  await b.getByPlaceholder('Старый пароль').fill('secret-Борис'); await b.getByPlaceholder(/Новый пароль/).fill('novyj-parol-1');
+  await b.getByRole('button', { name: 'Сменить пароль' }).click(); await b.getByText('Пароль изменён').waitFor({ timeout: 8000 });
+  await b.getByRole('button', { name: 'Назад' }).click(); await b.getByText('ИГРАТЬ').first().waitFor({ timeout: 8000 });
+
   // друзья: Анна добавляет Бориса, Борис принимает
   await a.getByRole('button', { name: /Друзья/ }).click();
   await a.getByPlaceholder('Имя игрока').fill('Борис'); await a.getByRole('button', { name: 'Добавить' }).click();
