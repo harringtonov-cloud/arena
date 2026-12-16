@@ -65,7 +65,7 @@ async function player(browser, name) {
   await b.getByText('привет, Борис!').waitFor({ timeout: 8000 });
   await a.getByText('привет, Борис!').waitFor({ timeout: 8000 });
   // бой: игра повёрнута на 90°, поэтому чат — панель внутри игры у левого края (системная клавиатура вертикальная и закрывает правый), без prompt()
-  a.on('dialog', d => { errors.push('prompt в бою: ' + d.message()); d.dismiss(); });
+  a.on('dialog', d => { if (d.type() === 'prompt') errors.push('prompt в бою: ' + d.message()); d.accept(); });
   await a.getByRole('button', { name: 'Начать бой' }).click();
   await a.getByRole('button', { name: 'Чат' }).waitFor({ timeout: 20000 });
   await a.getByRole('button', { name: 'Чат' }).click();
@@ -77,6 +77,13 @@ async function player(browser, name) {
   await b.getByText('держим мид').waitFor({ timeout: 8000 });
   await sleep(1500); await a.getByRole('button', { name: 'Чат' }).click(); await a.getByRole('button', { name: 'Атакуем!' }).click();
   await b.getByText('Атакуем!').waitFor({ timeout: 8000 });
+  // настройки управления в меню паузы
+  await a.getByRole('button', { name: 'Пауза' }).click();
+  await a.getByRole('button', { name: /Раскладка: обычная/ }).click(); await a.getByRole('button', { name: /Раскладка: для левши/ }).waitFor({ timeout: 3000 });
+  await a.getByRole('button', { name: /Размер кнопок: 100%/ }).click(); await a.getByRole('button', { name: /Размер кнопок: 110%/ }).waitFor({ timeout: 3000 });
+  await a.getByRole('button', { name: /Лёгкая графика: выкл/ }).click(); await a.getByRole('button', { name: /Лёгкая графика: вкл/ }).waitFor({ timeout: 3000 });
+  await a.getByRole('button', { name: /Вибрация: вкл/ }).waitFor({ timeout: 3000 });
+  await a.getByRole('button', { name: 'Продолжить' }).click();
   // лавка: без лимита покупок, предметы покупаются повторно
   await a.evaluate(() => { const o = [...document.querySelectorAll('button')].find(x => x.textContent === 'Лавка'); o && o.click(); });
   await a.getByText(/без лимита/).waitFor({ timeout: 5000 });
