@@ -2237,7 +2237,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       return true;
     }
     function buy(u, it) {
-      if (u.gold < it.cost || u.items.length >= 6) return false;
+      if (u.gold < it.cost) return false;
       u.gold -= it.cost; u.items.push(it.id); it.f(u); return true;
     }
     function sell(u, id) {
@@ -2282,7 +2282,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       }
     }
     function ai(u) {
-      if (G.t % 180 === 0 && u.items.length < 6) buy(u, ITEMS[rand(ITEMS.length)]);
+      if (G.t % 180 === 0 && u.items.length < 40) buy(u, ITEMS[rand(ITEMS.length)]);
       if (u.hp < u.mhp * 0.3) u.ret = true;
       if (u.ret && u.hp > u.mhp * 0.85) u.ret = false;
       if (u.ret) { goTo(u, BASEP[u.team].x, BASEP[u.team].y, spd(u)); return; }
@@ -2883,7 +2883,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       if (NET.spec) { showOv(h('div', { class: 'card stack', style: 'width:100%;max-width:300px;text-align:center' }, h('h2', { style: 'margin:0' }, G.over === 1 ? 'Победили синие' : 'Победили красные'), h('button', { class: 'btn primary', onclick: function () { onlineView(); } }, 'Выйти'))); return; }
       var P = G.P, win = G.over === (P.team ? 2 : 1), tw = G.twk[P.team], bk = P.bossK || 0, gain = Math.round(((win ? 300 : 100) + P.kills * 20 + tw * 30 + bk * 100) * (G.net ? 1 : (G.dmul || 1)));
       if (G.net) { /* онлайн: награду начисляет сервер */ }
-      else if (AUTH) api('/api/reward', { gain: gain, win: win, hero: P.key, k: P.kills, d: P.deaths }, function (d) { if (d.save) setSave(d.save); });
+      else if (AUTH) api('/api/reward', { gain: gain, win: win, hero: P.key, k: P.kills, d: P.deaths }, function (d) { if (d.save) setSave(d.save); if (d.gain != null) rewPaint(d.gain, d.capped); });
       else try { loadSave(); SV.cry += gain; SV.games++; if (win) SV.wins++; writeSave(); } catch (e) {}
       showOv(h('div', { class: 'card stack', style: 'width:100%;max-width:340px;text-align:center;max-height:100%;overflow:auto' },
         h('h2', { style: 'margin:0' }, win ? 'Победа!' : 'Поражение'),
@@ -2892,23 +2892,33 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         h('div', { style: 'color:var(--os-sub)' }, 'Время ' + Math.floor(G.t / 3600) + ':' + pad2(Math.floor(G.t / 60) % 60) + ' · башни ' + G.twk[0] + ':' + G.twk[1] + ' · предметов ' + P.items.length + ' · золото ' + Math.floor(P.gold)),
         mvpLine(win),
         h('div', { style: 'color:var(--os-sub)' }, 'Ваш счёт ' + P.kills + '/' + P.deaths + ', уровень ' + P.lvl),
-        h('div', {}, '💎 +' + gain + ' (' + (win ? 'победа 300' : 'участие 100') + ', убийства ' + P.kills * 20 + ', башни ' + tw * 30 + ', боссы ' + bk * 100 + ')'),
+        (G.rwEl = h('div', {}, '💎 +' + gain + ' (' + (win ? 'победа 300' : 'участие 100') + ', убийства ' + P.kills * 20 + ', башни ' + tw * 30 + ', боссы ' + bk * 100 + ')')),
+        (G.rkEl = G.net && NET.mode === 'rank' ? h('div', { style: 'color:#ffe9a8' }, '🏆 Рейтинг считается…') : null),
         G.net ? h('button', { class: 'btn', onclick: function (e) { e.target.textContent = 'Загружаю повтор…'; netSend({ t: 'replay' }); } }, '▶ Повтор последних 90 секунд') : null,
         h('button', { class: 'btn primary', onclick: function () { pickView(); } }, 'Играть ещё'),
         h('button', { class: 'btn', onclick: function () { pickView(); } }, 'Выйти')));
+      G.rwBase = gain; G.rwBr = (win ? 'победа 300' : 'участие 100') + ', убийства ' + P.kills * 20 + ', башни ' + tw * 30 + ', боссы ' + bk * 100; rewPaint();
+    }
+    /* настоящая награда пришла от сервера (по выходным ×2, у ботов есть потолок за сутки) — показываем её, а не расчёт клиента */
+    function rewPaint(gain, capped) {
+      if (!G || !G.rwEl || !G.rwEl.isConnected) return;
+      if (gain != null) G.rwGain = gain; else if (G.net && NET.rew) G.rwGain = NET.rew.gain;
+      if (G.rwGain != null) G.rwEl.textContent = '💎 +' + G.rwGain + (G.rwGain > G.rwBase ? ' (выходные ×2)' : '') + (capped ? ' · лимит наград за ботов на сегодня' : ' (' + G.rwBr + ')');
+      if (G.rkEl && G.net && NET.rew) G.rkEl.textContent = '🏆 Рейтинг ' + (NET.rew.d > 0 ? '+' : '') + NET.rew.d + ' → ' + rankOf(SV.rp || 0) + ' · ' + (SV.rp || 0);
     }
     function renderShop() {
       var P = G.P;
+      var have = {}; P.items.forEach(function (id) { have[id] = (have[id] || 0) + 1; });
       showOv(h('div', { class: 'card', style: 'width:100%;max-width:' + (G.net ? '330px' : '440px') + ';max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:6px' + (G.net ? ';background:rgba(18,24,34,.9)' : '') },
-        h('b', {}, 'Лавка. Золото: ' + Math.floor(P.gold) + '. Куплено предметов: ' + P.items.length),
+        h('b', {}, 'Лавка. Золото: ' + Math.floor(P.gold) + '. Куплено предметов: ' + P.items.length + ' (без лимита)'),
         h('button', { class: 'btn primary', onclick: function () {
           var BUILD = { 'Танк': ['boots', 'armor', 'plate', 'heart', 'aegis'], 'Боец': ['boots', 'sword', 'fang', 'blade', 'plate'], 'Ассасин': ['boots', 'sword', 'blade', 'fang', 'wing'], 'Маг': ['boots', 'staff', 'ring', 'tome', 'crown'], 'Стрелок': ['boots', 'sword', 'fang', 'blade', 'wing'], 'Поддержка': ['boots', 'armor', 'locket', 'ring', 'heart'] }[HEROES[P.key].role] || ['boots', 'sword', 'armor'];
           var bought = 0, left = P.gold; BUILD.forEach(function (id) { var it = ITEMS.find(function (x) { return x.id === id; }); if (!it || P.items.indexOf(id) > -1 || it.cost > left) return; left -= it.cost; bought++; if (G.net) netSend({ t: 'buy', id: it.id }); else buy(P, it); });
           if (G.net) setTimeout(renderShop, 400); else renderShop();
         } }, '⭐ Купить рекомендуемое для роли'),
         h('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:6px' }, ITEMS.map(function (it) {
-          return h('div', { class: 'row' }, h('span', {}, h('b', {}, it.n), h('br'), h('small', { style: 'color:var(--os-sub)' }, it.d)),
-            h('span', { style: 'display:flex;gap:4px' }, P.items.indexOf(it.id) > -1 ? h('button', { class: 'btn', style: 'height:36px;padding:0 10px;border-color:#ff8a80', onclick: function () { if (G.net) { netSend({ t: 'sell', id: it.id }); setTimeout(renderShop, 300); } else { sell(P, it.id); renderShop(); } } }, 'Продать +' + Math.round(it.cost * 0.7)) : null, h('button', { class: 'btn', style: 'height:36px;padding:0 14px;opacity:' + (P.gold >= it.cost && P.items.length < 6 ? 1 : 0.45), onclick: function () { if (G.net) { netSend({ t: 'buy', id: it.id }); setTimeout(renderShop, 300); } else { buy(P, it); renderShop(); } } }, String(it.cost))));
+          return h('div', { class: 'row' }, h('span', {}, h('b', {}, it.n + (have[it.id] ? ' ×' + have[it.id] : '')), h('br'), h('small', { style: 'color:var(--os-sub)' }, it.d)),
+            h('span', { style: 'display:flex;gap:4px' }, P.items.indexOf(it.id) > -1 ? h('button', { class: 'btn', style: 'height:36px;padding:0 10px;border-color:#ff8a80', onclick: function () { if (G.net) { netSend({ t: 'sell', id: it.id }); setTimeout(renderShop, 300); } else { sell(P, it.id); renderShop(); } } }, 'Продать +' + Math.round(it.cost * 0.7)) : null, h('button', { class: 'btn', style: 'height:36px;padding:0 14px;opacity:' + (P.gold >= it.cost ? 1 : 0.45), onclick: function () { if (G.net) { netSend({ t: 'buy', id: it.id }); setTimeout(renderShop, 300); } else { buy(P, it); renderShop(); } } }, String(it.cost))));
         })),
         h('button', { class: 'btn primary', onclick: closeOv }, 'Закрыть (B)')), !!G.net);
     }
@@ -2920,7 +2930,21 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         phone.hasAttribute('data-pc') ? h('div', { style: 'text-align:left;font-size:12px;color:var(--os-sub);line-height:1.6' }, 'Клавиши: WASD/стрелки — движение, Пробел — атака, 1 2 3 — умения, F — лечение, E — предмет, R — возврат, G — сигнал, B — лавка, P — меню, C — чат. Мышью: нажимайте кнопки, умения можно тянуть для прицела.') : null,
         h('button', { class: 'btn', onclick: function () { store.set('sound', store.get('sound', '1') === '1' ? '0' : '1'); openPause(); } }, store.get('sound', '1') === '1' ? '🔊 Звук: вкл' : '🔇 Звук: выкл'),
         h('button', { class: 'btn', style: G.t < 10800 ? 'opacity:.5' : '', onclick: function () { if (G.t < 10800) { alert('Сдаться можно после 3-й минуты боя'); return; } if (!confirm('Сдаться?')) return; if (G.net) { netSend({ t: 'surrender' }); closeOv(); } else { G.over = 2; closeOv(); } } }, '🏳️ Сдаться'),
-        h('button', { class: 'btn', onclick: function () { pickView(); } }, 'Выйти из матча')));
+        h('button', { class: 'btn', onclick: function () { if (G.net && !G.over && !confirm(NET.mode === 'rank' ? 'Выйти из боя? Вернуться можно в течение 2 минут (кнопка на главном экране). Иначе −20 очков рейтинга.' : 'Выйти из боя? Вернуться можно в течение 2 минут (кнопка на главном экране).')) return; pickView(); } }, 'Выйти из матча')));
+    }
+    /* быстрые фразы одним касанием; своё сообщение — через окно ввода */
+    function quickChat() {
+      if (!G || !G.net || G.over) return;
+      var P = ['Атакуем!', 'Отступаем!', 'Нужна помощь!', 'Держим линию', 'Берём босса!', 'Берегите башню', 'Спасибо!', 'Красавцы!'];
+      var inp = h('input', { class: 'in', maxlength: '100', placeholder: 'Своё сообщение', enterkeyhint: 'send', autocomplete: 'off', style: 'flex:1;min-width:0;height:38px' });
+      function say(t) { t = String(t || '').trim(); if (!t) return; netSend({ t: 'chat', m: t }); closeOv(); }
+      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); say(inp.value); } });
+      /* игра повёрнута на 90°, а клавиатура телефона всегда вертикальная и закрывает правый край игры: панель прижата к левому краю */
+      showOv(h('div', { class: 'card stack', style: 'margin-right:auto;width:300px;max-width:52%;max-height:100%;overflow:auto;gap:6px;text-align:center' },
+        h('div', { class: 'row', style: 'min-height:0;gap:6px' }, inp, h('button', { class: 'btn primary', style: 'height:38px;padding:0 12px', onclick: function () { say(inp.value); } }, '➤')),
+        h('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:4px' }, P.map(function (t) { return h('button', { class: 'btn', style: 'height:34px;padding:0 6px;font-size:13px', onclick: function () { say(t); } }, t); })),
+        h('button', { class: 'btn', style: 'height:34px', onclick: closeOv }, 'Закрыть')));
+      setTimeout(function () { try { inp.focus(); } catch (e) {} }, 60);
     }
     function doHeal() { if (G && !G.over && !G.P.dead) { if (G.net) netSend({ t: 'heal' }); else castSpell(G.P); } }
 
@@ -2934,7 +2958,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function doSkill(i, a) { if (G && G.live && !G.paused && !G.over) { if (G.net) netSend({ t: 'skill', i: i, ax: a ? a.x : 0, ay: a ? a.y : 0 }); else castSkill(G.P, i, a || undefined); } }
     function doItemKey() { if (G && G.live && !G.paused && !G.over) { if (G.net) netSend({ t: 'item' }); else useItem(G.P); } }
     function doRecallKey() { if (G && G.live && !G.paused && !G.over) { if (G.net) netSend({ t: 'recall' }); else recall(G.P); } }
-    function doChatKey() { if (!G || !G.net) return; var t = prompt('Сообщение команде и соперникам', ''); if (t && t.trim()) netSend({ t: 'chat', m: t.trim() }); }
+    function doChatKey() { quickChat(); }
     function doHealKey() { if (G && G.live && !G.paused && !G.over) { if (G.net) netSend({ t: 'heal' }); else doHeal(); } }
     function kd(e) {
       if (el.hidden) return;
@@ -2997,7 +3021,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       el.style.overflow = 'auto';
       var st = h('div', { style: 'color:var(--os-sub);min-height:20px;margin:6px 0' }, msg || '');
       var nm = h('input', { class: 'in', placeholder: 'Имя (3–14 символов)', maxlength: '14', autocomplete: 'username', style: 'width:100%;box-sizing:border-box' });
-      var pw = h('input', { class: 'in', type: 'password', placeholder: 'Пароль (от 4 символов)', maxlength: '64', autocomplete: 'current-password', style: 'width:100%;box-sizing:border-box' });
+      var pw = h('input', { class: 'in', type: 'password', placeholder: 'Пароль (от 6 символов)', maxlength: '64', autocomplete: 'current-password', style: 'width:100%;box-sizing:border-box' });
       function go(mode) {
         st.textContent = 'Подождите… сервер мог заснуть, это до минуты';
         api('/api/auth', { mode: mode, name: nm.value, pass: pw.value }, function (d) {
@@ -3299,7 +3323,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       var chatB = null, chatOv = null;
       if (net) {
         chatB = rb('💬', 'right:106px;top:8px', 42, 'Чат');
-        chatB.addEventListener('click', doChatKey);
+        chatB.addEventListener('click', quickChat);
         chatOv = h('div', { style: 'position:absolute;left:50%;top:6px;transform:translateX(-50%);max-width:46%;font:12px var(--fu);color:#fff;text-shadow:0 1px 2px #000;pointer-events:none;z-index:4' });
         NET.ovEl = chatOv; NET.logEl = null; setTimeout(chatPaint, 0);
       }
@@ -3314,7 +3338,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     /* ---------- ONLINE (клиент) ---------- */
     var NET = { chat: [], logEl: null, ovEl: null, ws: null, room: null, me: null, buf: [], L: {}, flip: false, gen: 0, hero: null, lk: '', ka: 0, ok: !!document.querySelector('meta[name=arena-server]'), name: 'Игрок' + (100 + rand(900)) };
     function netSend(o) { try { if (NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(o)); } catch (e) {} }
-    function netLeave() { NET.gen++; clearInterval(NET.inv); try { if (NET.ws) { var w = NET.ws; NET.ws = null; w.close(); } } catch (e) {} NET.room = null; NET.buf = []; NET.L = {}; NET.chat = []; NET.spec = 0; clearInterval(NET.rpt); NET.rpt = null; NET.bar = null; NET.logEl = NET.ovEl = null; }
+    function netLeave() { NET.gen++; NET.rec = 0; NET.lostEl = null; clearInterval(NET.inv); try { if (NET.ws) { var w = NET.ws; NET.ws = null; w.close(); } } catch (e) {} NET.room = null; NET.buf = []; NET.L = {}; NET.chat = []; NET.spec = 0; clearInterval(NET.rpt); NET.rpt = null; NET.bar = null; NET.logEl = NET.ovEl = null; }
     function netConnect(then, status) {
       var n = 0, gen = ++NET.gen;
       (function go() {
@@ -3328,21 +3352,43 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
           if (gen !== NET.gen) { ws.close(); return; }
           NET.ws = ws; status('');
           ws.onmessage = netMsg;
-          ws.onclose = function () { if (NET.ws === ws) { NET.ws = null; if (!el.hidden) onlineView('Связь с сервером потеряна'); } };
+          ws.onclose = function () { netClosed(ws); };
           then();
         };
         ws.onclose = function () { clearTimeout(to); if (opened || gen !== NET.gen) return; if (++n < 15) setTimeout(go, 3000); else status('Сервер не отвечает. Можно играть против ботов.'); };
       })();
     }
+    /* связь оборвалась: в бою тихо возвращаемся (сервер держит героя 2 минуты, за него играет бот), иначе в меню */
+    function netClosed(ws) {
+      if (NET.ws !== ws) return; NET.ws = null;
+      if (G && G.net && G.live && !G.over && AUTH) netRecover(); else if (!el.hidden) onlineView('Связь с сервером потеряна');
+    }
+    function netRecover() {
+      var gen = ++NET.gen; if (!NET.rec) { NET.rec = Date.now(); if (G) feed('Связь потеряна. Возвращаемся в бой…'); }
+      if (box && !NET.lostEl) { NET.lostEl = h('div', { style: 'position:absolute;left:50%;top:38%;transform:translateX(-50%);z-index:6;background:rgba(0,0,0,.75);color:#fff;padding:10px 16px;border-radius:12px;font:600 14px var(--fu);text-align:center;pointer-events:none' }, 'Связь потеряна\nвозвращаемся в бой…'); NET.lostEl.style.whiteSpace = 'pre'; box.appendChild(NET.lostEl); }
+      (function tryOnce() {
+        if (gen !== NET.gen || !NET.rec) return;
+        if (Date.now() - NET.rec > 110000) { NET.rec = 0; NET.lostEl = null; onlineView('Не удалось вернуться в бой'); return; }
+        var ws, opened = false;
+        try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'); } catch (e) { setTimeout(tryOnce, 3000); return; }
+        var to = setTimeout(function () { try { ws.close(); } catch (e) {} }, 10000);
+        ws.onopen = function () {
+          opened = true; clearTimeout(to); if (gen !== NET.gen) { ws.close(); return; }
+          NET.ws = ws; ws.onmessage = netMsg; ws.onclose = function () { netClosed(ws); };
+          netSend({ t: 'rejoin', token: AUTH && AUTH.token });
+        };
+        ws.onclose = function () { clearTimeout(to); if (!opened && gen === NET.gen) setTimeout(tryOnce, 3000); };
+      })();
+    }
     function netMsg(e) {
       var m; try { m = JSON.parse(e.data); } catch (x) { return; }
-      if (m.t === 'reward') { setSave(m.save); }
+      if (m.t === 'reward') { var rp0 = SV.rp | 0; setSave(m.save); NET.rew = { gain: m.gain | 0, d: (SV.rp | 0) - rp0 }; rewPaint(); }
       if (m.t === 'afk') { try { alert('Вы долго не двигались: героя забрал бот, очки рейтинга сняты.'); } catch (e) {} }
       else if (m.t === 'ping') { if (G) addPing(NET.flip ? WW - m.x : m.x, NET.flip ? WH - m.y : m.y, m.k, m.n); }
       else if (m.t === 'chat') { NET.chat.push(m); if (NET.chat.length > 40) NET.chat.shift(); chatPaint(); }
       else if (m.t === 'room') { NET.room = m; if (!G) lobbyView(); }
-      else if (m.t === 'err') { if (m.auth) { logout(); return; } if (!G) { var q = el.querySelector('.nerr'); if (q) q.textContent = m.m; else onlineView(m.m); } }
-      else if (m.t === 'start') { NET.me = m.me; NET.flip = m.team === 1; NET.buf = []; NET.L = {}; NET.spec = m.spec ? 1 : 0; start(null, m); if (NET.spec) specBar(); }
+      else if (m.t === 'err') { if (m.auth) { logout(); return; } if (NET.rec) { NET.rec = 0; NET.lostEl = null; onlineView(m.m); return; } if (!G) { var q = el.querySelector('.nerr'); if (q) q.textContent = m.m; else onlineView(m.m); } }
+      else if (m.t === 'start') { NET.me = m.me; NET.mode = m.mode || (NET.room && NET.room.mode) || 'classic'; NET.flip = m.team === 1; NET.buf = []; NET.L = {}; NET.rec = 0; NET.lostEl = null; NET.rew = null; NET.spec = m.spec ? 1 : 0; start(null, m); if (NET.spec) specBar(); }
       else if (m.t === 's' && G && G.net && !NET.rpt) netSnap(m);
       else if (m.t === 'replay') startReplay(m.f);
     }
@@ -3520,8 +3566,17 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Профиль' + (AUTH && AUTH.name ? ': ' + AUTH.name : '')),
         h('div', { class: 'card stack' }, h('div', {}, '🏆 Ранг: ' + rk + ' · ' + (SV.rp || 0) + ' очков'), h('div', {}, '👍 Благодарностей от союзников: ' + (SV.lk | 0)), SV.sl ? h('button', { class: 'btn primary', style: 'margin:6px 0', onclick: function () { api('/api/season', {}, function (d) { if (d.save) setSave(d.save); profileView(); }); } }, 'Награда за сезон ' + SV.sl.s + ': 💎 ' + SV.sl.rw) : null, h('div', { style: 'font-size:12px;opacity:.7' }, 'Сезон — месяц. В начале нового очки уменьшаются вдвое, а за достигнутый ранг даётся награда.'), h('div', {}, '💎 Кристаллы: ' + SV.cry), h('div', {}, 'Боёв: ' + g + ' · Побед: ' + w + ' · Процент побед: ' + (g ? Math.round(w * 100 / g) : 0) + '%'), h('div', {}, 'Героев: ' + own.length + ' из ' + Object.keys(HEROES).length)),
         h('button', { class: 'btn', onclick: function () { topView(); } }, '🏆 Лучшие игроки'),
+        AUTH ? h('button', { class: 'btn', onclick: function () { passwdView(''); } }, '🔑 Сменить пароль') : null,
         h('b', {}, 'Последние бои'), AUTH ? (rows.length ? rows : h('p', { class: 'note-p' }, 'Пока нет боёв.')) : h('p', { class: 'note-p' }, 'История боёв сохраняется для вошедших в аккаунт.'),
         h('button', { class: 'btn', style: 'margin-top:8px', onclick: function () { pickView(); } }, 'Назад')));
+    }
+    function passwdView(msg) {
+      var o = h('input', { class: 'in', type: 'password', placeholder: 'Старый пароль', maxlength: '64', autocomplete: 'current-password', style: 'width:100%;box-sizing:border-box' });
+      var n = h('input', { class: 'in', type: 'password', placeholder: 'Новый пароль (от 6 символов)', maxlength: '64', autocomplete: 'new-password', style: 'width:100%;box-sizing:border-box' });
+      var res = h('div', { style: 'color:#ffb4a8;min-height:20px;margin:6px 0' }, msg || '');
+      el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Смена пароля'), h('div', { class: 'stack' }, o, n, res,
+        h('button', { class: 'btn primary', onclick: function () { res.style.color = 'var(--os-sub)'; res.textContent = 'Подождите…'; api('/api/passwd', { old: o.value, pass: n.value }, function (d) { if (d.ok) { o.value = ''; n.value = ''; res.style.color = '#4cd68a'; res.textContent = 'Пароль изменён'; } else { res.style.color = '#ffb4a8'; res.textContent = d.err || 'Ошибка'; } }); } }, 'Сменить пароль'),
+        h('button', { class: 'btn', onclick: function () { profileView(); } }, 'Назад'))));
     }
     function joinCode(code) {
       var m = { t: 'join', code: code, token: AUTH && AUTH.token, hero: curHero(), spell: store.get('spell', 'heal') };

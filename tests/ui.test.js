@@ -7,7 +7,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'arena-ui-'));
 for (const f of ['server.js', 'accounts.js', 'social.js']) fs.copyFileSync(path.join(__dirname, '..', f), path.join(tmp, f));
 fs.cpSync(path.join(__dirname, '..', 'public'), path.join(tmp, 'public'), { recursive: true });
 fs.symlinkSync(path.join(__dirname, '..', 'node_modules'), path.join(tmp, 'node_modules'));
-const srv = spawn('node', ['server.js'], { cwd: tmp, env: { ...process.env, PORT: String(PORT) }, stdio: 'inherit' });
+const srv = spawn('node', ['server.js'], { cwd: tmp, env: { ...process.env, PORT: String(PORT), DRAFT_MS: '1000' }, stdio: 'inherit' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const errors = [];
 
@@ -58,6 +58,22 @@ async function player(browser, name) {
   await a.getByPlaceholder('Сообщение в комнату').fill('привет, Борис!'); await a.getByRole('button', { name: 'Отправить' }).click();
   await b.getByText('привет, Борис!').waitFor({ timeout: 8000 });
   await a.getByText('привет, Борис!').waitFor({ timeout: 8000 });
+  // бой: игра повёрнута на 90°, поэтому чат — панель внутри игры у левого края (системная клавиатура вертикальная и закрывает правый), без prompt()
+  a.on('dialog', d => { errors.push('prompt в бою: ' + d.message()); d.dismiss(); });
+  await a.getByRole('button', { name: 'Начать бой' }).click();
+  await a.getByRole('button', { name: 'Чат' }).waitFor({ timeout: 20000 });
+  await a.getByRole('button', { name: 'Чат' }).click();
+  const inp = a.getByPlaceholder('Своё сообщение'); await inp.waitFor({ timeout: 5000 });
+  await a.waitForFunction(() => document.activeElement && document.activeElement.placeholder === 'Своё сообщение', null, { timeout: 3000 }).catch(() => { throw new Error('поле ввода не получило фокус (клавиатура не откроется сама)'); });
+  const bx = await inp.boundingBox(); assert(bx.y < 780 / 2, 'панель у физического верха экрана (в повёрнутой игре это левый край), у клавиатуры её нет: y=' + bx.y);
+  await sleep(1500); // сервер не принимает сообщения чаще раза в 1.2 с
+  await inp.fill('держим мид'); await inp.press('Enter');
+  await b.getByText('держим мид').waitFor({ timeout: 8000 });
+  await sleep(1500); await a.getByRole('button', { name: 'Чат' }).click(); await a.getByRole('button', { name: 'Атакуем!' }).click();
+  await b.getByText('Атакуем!').waitFor({ timeout: 8000 });
+  // лавка: без лимита покупок, предметы покупаются повторно
+  await a.evaluate(() => { const o = [...document.querySelectorAll('button')].find(x => x.textContent === 'Лавка'); o && o.click(); });
+  await a.getByText(/без лимита/).waitFor({ timeout: 5000 });
   assert.deepEqual(errors, [], 'ошибки на странице: ' + errors.join('; '));
   await browser.close();
   console.log('экраны друзей, жалоб и чата работают в браузере');
