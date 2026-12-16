@@ -57,8 +57,9 @@ module.exports = function (cfg) {
   const cleanName = n => String(n || '').trim().replace(/\s+/g, ' ').replace(/[<>&"'\\\/]/g, '').slice(0, 14);
   const keyOf = n => cleanName(n).toLowerCase();
   const hashPw = (pw, salt) => crypto.scryptSync(String(pw), salt, 32).toString('hex');
-  function sign(key) {
-    const exp = Date.now() + 90 * 86400000, body = key + '|' + exp;
+  /* токен: имя|срок|vN. N растёт при смене пароля — старые токены (другие устройства) перестают работать */
+  function sign(key, tv) {
+    const exp = Date.now() + 90 * 86400000, body = key + '|' + exp + '|v' + (tv | 0);
     return Buffer.from(body).toString('base64url') + '.' + crypto.createHmac('sha256', SECRET).update(body).digest('base64url');
   }
   function verify(tok) {
@@ -66,8 +67,9 @@ module.exports = function (cfg) {
       const [b, s] = String(tok || '').split('.'), body = Buffer.from(b, 'base64url').toString();
       const ok = crypto.createHmac('sha256', SECRET).update(body).digest('base64url');
       if (s.length !== ok.length || !crypto.timingSafeEqual(Buffer.from(s), Buffer.from(ok))) return null;
-      const i = body.lastIndexOf('|'); if (+body.slice(i + 1) < Date.now()) return null;
-      return body.slice(0, i);
+      const mt = /^(.*)\|(\d+)\|v(\d+)$/.exec(body) || /^(.*)\|(\d+)$/.exec(body); if (!mt) return null;
+      if (+mt[2] < Date.now()) return null;
+      return { key: mt[1], tv: mt[3] ? +mt[3] : 0 };
     } catch (e) { return null; }
   }
   const dayOf = (t, off) => new Date((t || Date.now()) + 5 * 3600e3 + (off || 0) * 864e5).toISOString().slice(0, 10);
@@ -152,7 +154,7 @@ module.exports = function (cfg) {
       const acc = { disp: cleanName(name), salt: salt, hash: hashPw(pass, salt), save: { cry: 0, own: ['tarn'], games: 0, wins: 0 }, last: 0, created: Date.now() };
       if (useSb) { if (!(await sbPut(key, acc, true))) return { err: 'Такое имя уже занято' }; cache.set(key, acc); }
       else { if (await get(key)) return { err: 'Такое имя уже занято' }; await put(key, acc); }
-      return { token: sign(key), name: acc.disp, save: pub(acc) };
+      return { token: sign(key, 0), name: acc.disp, save: pub(acc) };
     }
     const acc = await get(key);
     if (!acc || !acc.salt || !acc.hash) return { err: 'Неверное имя или пароль' };
@@ -162,7 +164,7 @@ module.exports = function (cfg) {
     const h = hashPw(pass, acc.salt);
     if (!crypto.timingSafeEqual(Buffer.from(h), Buffer.from(acc.hash))) { fails.set(key, { n: (live ? F.n : 0) + 1, t: now }); return { err: 'Неверное имя или пароль' }; }
     fails.delete(key);
-    return { token: sign(key), name: acc.disp, save: pub(acc) };
+    return { token: sign(key, acc.tv), name: acc.disp, save: pub(acc) };
   }
   /* перебор пароля: не больше 8 неверных попыток на аккаунт за 10 минут, с любого адреса */
   const fails = new Map(), FAIL_MAX = 8, FAIL_WIN = 600000;
@@ -174,7 +176,20 @@ module.exports = function (cfg) {
     if (String(newPass || '').length < 6) return { err: 'Новый пароль: минимум 6 символов' };
     if (String(newPass).length > 64) return { err: 'Пароль слишком длинный' };
     if (!a.salt || !a.hash || !crypto.timingSafeEqual(Buffer.from(hashPw(oldPass, a.salt)), Buffer.from(a.hash))) { fails.set(m.key, { n: (live ? F.n : 0) + 1, t: now }); return { err: 'Старый пароль неверный' }; }
-    fails.delete(m.key); a.salt = crypto.randomBytes(16).toString('hex'); a.hash = hashPw(newPass, a.salt); await put(m.key, a);
+    fails.delete(m.key); a.salt = crypto.randomBytes(16).toString('hex'); a.hash = hashPw(newPass, a.salt); a.tv = (a.tv | 0) + 1; await put(m.key, a);
+    return { ok: 1, token: sign(m.key, a.tv) };
+  }
+  async function sbDel(key) {
+    const r = await fetch(SB_URL + '/rest/v1/accounts?name=eq.' + encodeURIComponent(key), { method: 'DELETE', headers: H() });
+    if (!r.ok) throw new Error('db del ' + r.status);
+  }
+  /* удаление аккаунта: пароль обязателен; запись заменяется пустой «могилой», имя остаётся занятым навсегда */
+  async function deleteAcc(tok, pass) {
+    const m = await me(tok); if (!m) return { err: 'auth' };
+    const a = m.acc, F = fails.get(m.key), now = Date.now(), live = F && now - F.t < FAIL_WIN;
+    if (live && F.n >= FAIL_MAX) return { err: 'Слишком много неверных паролей. Подождите 10 минут' };
+    if (!a.salt || !a.hash || !crypto.timingSafeEqual(Buffer.from(hashPw(pass, a.salt)), Buffer.from(a.hash))) { fails.set(m.key, { n: (live ? F.n : 0) + 1, t: now }); return { err: 'Пароль неверный' }; }
+    fails.delete(m.key); await put(m.key, { deleted: Date.now(), disp: '', tv: (a.tv | 0) + 1 });
     return { ok: 1 };
   }
   const BOT_DAY_CAP = 5000, TIERS = [0, 100, 250, 450, 700, 1000];
@@ -187,7 +202,7 @@ module.exports = function (cfg) {
       s.sl = { s: s.sea, t: tierOf(s.rp | 0), c: 0 }; s.rp = Math.floor((s.rp | 0) / 2); s.sea = m;
     }
   }
-  async function me(tok) { const k = verify(tok); if (!k) return null; const a = await get(k); if (a && a.save) seasonRoll(a.save); return a && !a.banned ? { key: k, acc: a } : null; }
+  async function me(tok) { const v = verify(tok); if (!v) return null; const a = await get(v.key); if (!a || a.deleted || (a.tv | 0) !== v.tv) return null; if (a.save) seasonRoll(a.save); return !a.banned ? { key: v.key, acc: a } : null; }
   async function seasonClaim(tok) {
     const m = await me(tok); if (!m) return { err: 'auth' }; const l = m.acc.save.sl;
     if (!l || l.c || !l.t) return { err: 'Награды нет' }; l.c = 1; m.acc.save.cry += l.t * 300; await put(m.key, m.acc); return { save: pub(m.acc) };
@@ -247,5 +262,5 @@ module.exports = function (cfg) {
     topC = { at: Date.now(), v: L.filter(x => x.data && x.data.save && x.data.disp && (x.data.save.rp | 0) > 0).map(x => ({ n: x.data.disp, rp: x.data.save.rp | 0, w: x.data.save.wins | 0 })).sort((a, b) => b.rp - a.rp).slice(0, 20) };
     return topC.v;
   }
-  return { like, changePass, ach, seasonClaim, tourney, tourneyClaim, pass, skin, talent, emblem, chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
+  return { like, changePass, deleteAcc, ach, seasonClaim, tourney, tourneyClaim, pass, skin, talent, emblem, chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
 };

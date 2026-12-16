@@ -65,6 +65,9 @@ const MODE_IDS = ['classic', 'rank', 'brawl', 'chaos', 'turbo'], modeOf = m => (
 const SIM0 = mkSim(rnd, noStore), HERO_DEF = SIM0.HEROES, KEYS = Object.keys(HERO_DEF), SKIN_PRICES = SIM0.SKINS.map(x => x.price);
 const ACC = require('./accounts')({ dir: __dirname, priceOf: k => (HERO_DEF[k] ? HERO_DEF[k].price || 0 : null), keys: () => KEYS });
 
+/* одна ошибка не должна ронять сервер: на бесплатном Render он перезапускается долго, а все бои и комнаты пропадают */
+process.on('uncaughtException', e => console.log('uncaught', e && e.stack || e));
+process.on('unhandledRejection', e => console.log('unhandled', e && e.stack || e));
 const rooms = new Map();
 const onlineOf = key => { for (const R of rooms.values()) if (R.players.some(p => p.key === key)) return { room: R.started ? null : R.code }; return null; };
 const SOC = require('./social')(ACC, onlineOf);
@@ -136,26 +139,30 @@ function startRoom(R) {
   }
   if (R.mode === 'chaos') { const pool = KEYS.slice().sort(() => rnd(2) - 0.5); slots.forEach(s => { s.key = pool.pop(); }); }
   R.keys = {}; R.players.forEach(p => { if (p.key) R.keys[p.id] = p.key; });
+  R.hn = R.players.length; /* живых игроков на старте: рейтинг и штрафы только если их хотя бы двое (иначе рейтинг копится боями с ботами) */
   const S = R.sim = mkSim(rnd, noStore); S.initRoom(slots, R.mode || 'classic');
   R.players.forEach(p => { const u = S.G().hero.find(x => x.pid === p.id); if (u) send(p.ws, { t: 'start', me: u.i, team: p.team, mode: R.mode || 'classic' }); });
   R.players.forEach(p => { p.act = Date.now(); });
   let last = Date.now(), acc = 0, n = 0; const DT = 1000 / 60;
-  R.timer = setInterval(() => {
+  R.timer = setInterval(() => { try {
     const now = Date.now(); acc = Math.min(acc + now - last, 250); last = now;
     while (acc >= DT) {
       acc -= DT; S.step(); n++;
-      if (n % 600 === 0) R.players.forEach(p => { if (p.key && Date.now() - p.act > 90000) { const u = S.G().hero.find(x => x.pid === p.id); if (u && u.human) { u.human = false; if (!p.afk) { p.afk = 1; if (R.mode === 'rank') ACC.penalty(p.key).catch(() => {}); send(p.ws, { t: 'afk' }); } } } });
+      if (n % 600 === 0) R.players.forEach(p => { if (p.key && Date.now() - p.act > 90000) { const u = S.G().hero.find(x => x.pid === p.id); if (u && u.human) { u.human = false; if (!p.afk) { p.afk = 1; if (R.mode === 'rank' && R.hn >= 2) ACC.penalty(p.key).catch(() => {}); send(p.ws, { t: 'afk' }); } } } });
       if (n % 3 === 0 || S.G().over) { const m = JSON.stringify(S.snap()); R.players.concat(R.specs.map(w => ({ ws: w }))).forEach(p => { try { if (p.ws.readyState === 1) p.ws.send(m); } catch (e) {} }); if (n % 9 === 0 || S.G().over) { R.rec.push(m); if (R.rec.length > 600) R.rec.shift(); } }
-      if (S.G().over) { clearInterval(R.timer); setTimeout(() => rooms.delete(R.code), 600000); award(R); break; }
+      if (S.G().over) { clearInterval(R.timer); setTimeout(() => { if (rooms.get(R.code) === R) rooms.delete(R.code); }, 600000); award(R); break; }
     }
-  }, 10);
+  } catch (e) {
+    console.log('sim', e && e.stack || e); R.errs = (R.errs | 0) + 1;
+    if (R.errs > 20) { clearInterval(R.timer); R.players.forEach(p => send(p.ws, { t: 'err', m: 'Ошибка в бою, комната закрыта' })); if (rooms.get(R.code) === R) rooms.delete(R.code); }
+  } }, 10);
 }
 function award(R) {
   const G = R.sim.G();
   R.players.forEach(p => {
     const u = G.hero.find(x => x.pid === p.id); if (!u || !p.key) return;
     const win = G.over === (u.team ? 2 : 1), gain = (win ? 300 : 100) + (u.kills || 0) * 20 + (G.twk[u.team] || 0) * 30 + (u.bossK || 0) * 100;
-    ACC.grant(p.key, gain, win, { hero: u.key, k: u.kills || 0, d: u.deaths || 0, on: 1, rk: R.mode === 'rank' ? 1 : 0, md: R.mode || 'classic' }).then(sv => { if (sv) send(p.ws, { t: 'reward', gain, save: sv }); }).catch(() => {});
+    ACC.grant(p.key, gain, win, { hero: u.key, k: u.kills || 0, d: u.deaths || 0, on: 1, rk: R.mode === 'rank' && R.hn >= 2 ? 1 : 0, md: R.mode || 'classic' }).then(sv => { if (sv) send(p.ws, { t: 'reward', gain, save: sv }); }).catch(() => {});
   });
 }
 function closeIfEmpty(R) {
@@ -171,7 +178,7 @@ function drop(ws) {
     const u = R.sim.G().hero.find(x => x.pid === p.id); if (u) u.human = false;
     if (p.key && !R.sim.G().over && !p.afk) {
       R.gone = R.gone || {}; R.gone[p.key] = p; clearTimeout(p.penT);
-      p.penT = setTimeout(() => { if (R.gone && R.gone[p.key] === p) { delete R.gone[p.key]; if (R.mode === 'rank') ACC.penalty(p.key).catch(() => {}); closeIfEmpty(R); } }, 120000);
+      p.penT = setTimeout(() => { if (R.gone && R.gone[p.key] === p) { delete R.gone[p.key]; if (R.mode === 'rank' && R.hn >= 2) ACC.penalty(p.key).catch(() => {}); closeIfEmpty(R); } }, 120000);
     }
   }
   /* бой идёт, а все вышли: комната живёт, пока кто-то может вернуться (иначе у одиночного игрока обрыв связи = потерянный матч) */
@@ -271,6 +278,15 @@ app.get('/api/active', wrap(async (req, res) => { const m = await ACC.me(bearer(
 app.post('/api/season', wrap(async (req, res) => limited(req, 20) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await ACC.seasonClaim(bearer(req)))));
 app.post('/api/ach', wrap(async (req, res) => limited(req, 40) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await ACC.ach(bearer(req), String((req.body || {}).id || '')))));
 app.post('/api/passwd', wrap(async (req, res) => { if (limited(req, 10)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await ACC.changePass(bearer(req), b.old, b.pass)); }));
+app.post('/api/delete', wrap(async (req, res) => {
+  if (limited(req, 5)) return res.status(429).json({ err: 'Слишком часто' });
+  const m = await ACC.me(bearer(req)); if (!m) return res.json({ err: 'auth' });
+  /* пароль проверяем до выхода из клана, чтобы чужой токен не мог вытолкнуть игрока из клана */
+  const pw = String((req.body || {}).pass || ''); const chk = await ACC.deleteAcc(bearer(req), pw); if (!chk.ok) return res.json(chk);
+  const k = m.acc.save && m.acc.save.clan, c = k && await ACC.get(k);
+  if (c && c.members) { c.members = c.members.filter(x => x !== m.key); if (c.owner === m.key && c.members.length) c.owner = c.members[0]; await ACC.put(k, c.members.length ? c : { disp: c.disp, dead: 1, members: [] }); }
+  res.json({ ok: 1 });
+}));
 app.post('/api/buy', wrap(async (req, res) => { if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' }); res.json(await ACC.buy(bearer(req), String((req.body || {}).hero))); }));
 /* ---- панель жалоб: работает только если на сервере задан ADMIN_KEY ---- */
 const ADMIN_KEY = process.env.ADMIN_KEY || '';
@@ -309,7 +325,7 @@ app.get('/api/admin/stats', wrap(async (req, res) => {
 app.post('/api/admin/player', wrap(async (req, res) => {
   if (limited(req, 60)) return res.status(429).json({ err: 'Слишком часто' });
   if (!adminOk(req)) return res.status(403).json({ err: 'Неверный ключ' });
-  const b = req.body || {}, k = ACC.keyOf(b.name), a = k.length >= 3 ? await ACC.get(k) : null;
+  const b = req.body || {}, k = ACC.keyOf(b.name), a = k.length >= 3 ? await ACC.get(k) : null; if (a && a.deleted) return res.json({ err: 'Аккаунт удалён игроком' });
   if (!a || !a.save) return res.json({ err: 'Игрок не найден' });
   const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.floor(+v || 0)));
   if (b.op === 'cry') a.save.cry = Math.max(0, (a.save.cry | 0) + num(b.v, -100000, 100000));
@@ -359,17 +375,31 @@ wss.on('connection', ws => {
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || typeof m.t !== 'string') return;
     if ((m.t === 'create' || m.t === 'join' || m.t === 'quick' || m.t === 'rejoin' || m.t === 'spec') && !ws.R) {
-      ACC.me(m.token).then(a => { if (!a) return send(ws, { t: 'err', m: 'Войдите в аккаунт', auth: 1 }); if (ws.R) return; m._acc = a; handle(ws, m); }).catch(() => send(ws, { t: 'err', m: 'Ошибка сервера' }));
+      ACC.me(m.token).then(a => { if (!a) return send(ws, { t: 'err', m: 'Войдите в аккаунт', auth: 1 }); if (ws.R) return; m._acc = a; safeHandle(ws, m); }).catch(() => send(ws, { t: 'err', m: 'Ошибка сервера' }));
       return;
     }
-    handle(ws, m);
+    safeHandle(ws, m);
   });
   ws.on('close', () => drop(ws)); ws.on('error', () => {});
 });
+/* один аккаунт — одно место: лобби на другом устройстве заменяем, идущий бой — только вернуться в него */
+function claim(ws, A) {
+  const busy = () => send(ws, { t: 'err', m: 'У вас идёт бой. Вернитесь в него кнопкой на главном экране' });
+  for (const Q of rooms.values()) {
+    const live = Q.started && Q.sim && !Q.sim.G().over;
+    if (live && Q.gone && Q.gone[A.key]) { busy(); return false; }
+    const p = Q.players.find(x => x.key === A.key); if (!p) continue;
+    if (live) { busy(); return false; }
+    if (!Q.started && p.ws !== ws) { const o = p.ws; drop(o); try { o.close(); } catch (e) {} }
+  }
+  return true;
+}
+function safeHandle(ws, m) { try { handle(ws, m); } catch (e) { console.log('handle', m && m.t, e && e.stack || e); } }
 function handle(ws, m) {
   {
     let R = ws.R;
     if (ws.S) return;
+    if (!R && m._acc && (m.t === 'create' || m.t === 'join' || m.t === 'quick') && !claim(ws, m._acc)) return;
     if (m.t === 'create' && !R) { R = { code: newCode(), players: [], host: null, started: false, mode: modeOf(m.mode) }; rooms.set(R.code, R); addPlayer(R, ws, m); roomInfo(R); }
     else if (m.t === 'quick' && !R) {
       const qm = modeOf(m.mode); let Q = [...rooms.values()].find(r => r.pub && !r.started && !r.draft && r.players.length < 6 && (r.mode || 'classic') === qm && (qm !== 'rank' || Math.abs(r.players.reduce((a, q) => a + q.rp, 0) / r.players.length - ((m._acc.acc.save.rp) | 0)) <= 300));

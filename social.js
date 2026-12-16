@@ -13,7 +13,7 @@ module.exports = function (ACC, onlineOf) {
   async function view(m) {
     const s = soc(m.acc);
     const row = async k => {
-      const a = await ACC.get(k); if (!a) return null;
+      const a = await ACC.get(k); if (!a || a.deleted) return null;
       const o = onlineOf(k);
       return { name: a.disp, online: !!o, room: o && o.room ? o.room : null, games: a.save.games, wins: a.save.wins };
     };
@@ -25,7 +25,7 @@ module.exports = function (ACC, onlineOf) {
   async function act(tok, op, name) {
     const m = await ACC.me(tok); if (!m) return { err: 'auth' };
     const t = ACC.keyOf(name), other = t.length >= 3 ? await ACC.get(t) : null;
-    if (!other) return { err: 'Игрок не найден' };
+    if (!other || other.deleted) return { err: 'Игрок не найден' };
     if (t === m.key) return { err: 'Это вы сами' };
     const s = soc(m.acc), o = soc(other);
     const save = async () => { await ACC.put(m.key, m.acc); await ACC.put(t, other); };
@@ -60,7 +60,7 @@ module.exports = function (ACC, onlineOf) {
   async function report(tok, name, reason, text) {
     const m = await ACC.me(tok); if (!m) return { err: 'auth' };
     const t = ACC.keyOf(name), other = t.length >= 3 ? await ACC.get(t) : null;
-    if (!other) return { err: 'Игрок не найден' };
+    if (!other || other.deleted) return { err: 'Игрок не найден' };
     if (t === m.key) return { err: 'Нельзя пожаловаться на себя' };
     if (!REASONS[reason]) return { err: 'Выберите причину' };
     const now = Date.now(), mine = (reps.get(m.key) || []).filter(x => now - x < 3600000);

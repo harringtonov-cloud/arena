@@ -2787,13 +2787,14 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         gn.gain.setValueAtTime(g || 0.05, t0); gn.gain.exponentialRampToValueAtTime(0.0001, t0 + d); o.connect(gn); gn.connect(A.destination); o.start(t0); o.stop(t0 + d + 0.02);
       } catch (e) {}
     }
+    function bz(ms) { if (store.get('vib', '1') === '1' && navigator.vibrate && canBuzz()) { try { navigator.vibrate(ms); } catch (e) {} } }
     function sfxTick() {
       var P = G.P, p = SFX.prev, now = { hp: P.hp, k: P.kills || 0, lv: P.lvl || 1, tw: (G.twk[0] || 0) + (G.twk[1] || 0), over: G.over, dead: P.dead ? 1 : 0, cd: (P.cds || [0, 0, 0]).slice(), cdt: P.cdt || 0 };
       if (p && p.g === G) {
         if (now.over && !p.over) { if (now.over === 1) { tone(523, .15, 'triangle', .08); setTimeout(function () { tone(659, .15, 'triangle', .08); }, 150); setTimeout(function () { tone(784, .35, 'triangle', .08); }, 300); } else { tone(300, .3, 'sawtooth', .07, 120); } }
-        else if (now.dead && !p.dead) tone(220, .45, 'sawtooth', .07, 70);
+        else if (now.dead && !p.dead) { tone(220, .45, 'sawtooth', .07, 70); bz([120, 60, 200]); }
         else {
-          if (now.k > p.k) { tone(660, .1, 'square', .06); setTimeout(function () { tone(990, .15, 'square', .06); }, 90); }
+          if (now.k > p.k) { bz(40); tone(660, .1, 'square', .06); setTimeout(function () { tone(990, .15, 'square', .06); }, 90); }
           if (now.lv > p.lv) { tone(500, .1, 'triangle', .07); setTimeout(function () { tone(750, .2, 'triangle', .07); }, 100); }
           if (now.tw > p.tw) tone(110, .5, 'sawtooth', .09, 40);
           for (var i = 0; i < 3; i++) if (now.cd[i] > p.cd[i] + 30) tone(380, .18, 'triangle', .06, 760);
@@ -2925,10 +2926,14 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function openShop() { if (!G || G.over) return; G.paused = !G.net; renderShop(); }
     function openPause() {
       if (!G || G.over) return; G.paused = !G.net;
-      showOv(h('div', { class: 'card stack', style: 'width:100%;max-width:300px;text-align:center' }, h('h2', { style: 'margin:0' }, G.net ? 'Меню (бой идёт)' : 'Пауза'),
+      showOv(h('div', { class: 'card stack', style: 'width:100%;max-width:300px;max-height:100%;overflow:auto;text-align:center' }, h('h2', { style: 'margin:0' }, G.net ? 'Меню (бой идёт)' : 'Пауза'),
         h('button', { class: 'btn primary', onclick: closeOv }, 'Продолжить'),
         phone.hasAttribute('data-pc') ? h('div', { style: 'text-align:left;font-size:12px;color:var(--os-sub);line-height:1.6' }, 'Клавиши: WASD/стрелки — движение, Пробел — атака, 1 2 3 — умения, F — лечение, E — предмет, R — возврат, G — сигнал, B — лавка, P — меню, C — чат. Мышью: нажимайте кнопки, умения можно тянуть для прицела.') : null,
         h('button', { class: 'btn', onclick: function () { store.set('sound', store.get('sound', '1') === '1' ? '0' : '1'); openPause(); } }, store.get('sound', '1') === '1' ? '🔊 Звук: вкл' : '🔇 Звук: выкл'),
+        h('button', { class: 'btn', onclick: function () { store.set('vib', store.get('vib', '1') === '1' ? '0' : '1'); openPause(); } }, store.get('vib', '1') === '1' ? '📳 Вибрация: вкл' : '📴 Вибрация: выкл'),
+        h('button', { class: 'btn', onclick: function () { store.set('lowgfx', store.get('lowgfx', '0') === '1' ? '0' : '1'); openPause(); alert('Применится в следующем бою'); } }, store.get('lowgfx', '0') === '1' ? '🔋 Лёгкая графика: вкл' : '🔋 Лёгкая графика: выкл'),
+        h('button', { class: 'btn', onclick: function () { store.set('ctl-flip', store.get('ctl-flip', '0') === '1' ? '0' : '1'); openPause(); alert('Раскладка поменяется в следующем бою'); } }, store.get('ctl-flip', '0') === '1' ? '🖐 Раскладка: для левши' : '🖐 Раскладка: обычная'),
+        h('button', { class: 'btn', onclick: function () { var v = +store.get('ctl-size', '100'); store.set('ctl-size', String(v >= 120 ? 80 : v + 10)); openPause(); alert('Размер кнопок изменится в следующем бою'); } }, '🔘 Размер кнопок: ' + store.get('ctl-size', '100') + '%'),
         h('button', { class: 'btn', style: G.t < 10800 ? 'opacity:.5' : '', onclick: function () { if (G.t < 10800) { alert('Сдаться можно после 3-й минуты боя'); return; } if (!confirm('Сдаться?')) return; if (G.net) { netSend({ t: 'surrender' }); closeOv(); } else { G.over = 2; closeOv(); } } }, '🏳️ Сдаться'),
         h('button', { class: 'btn', onclick: function () { if (G.net && !G.over && !confirm(NET.mode === 'rank' ? 'Выйти из боя? Вернуться можно в течение 2 минут (кнопка на главном экране). Иначе −20 очков рейтинга.' : 'Выйти из боя? Вернуться можно в течение 2 минут (кнопка на главном экране).')) return; pickView(); } }, 'Выйти из матча')));
     }
@@ -2974,7 +2979,15 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     function ku(e) { keys[e.key.length === 1 ? e.key.toLowerCase() : e.key] = false; }
     document.addEventListener('keydown', kd); document.addEventListener('keyup', ku);
 
+    /* настройки управления (меню паузы): зеркальная раскладка для левшей и размер кнопок. Верхние кнопки не трогаем: слева миникарта */
+    function ctlF() { var v = +store.get('ctl-size', '100'); return v >= 80 && v <= 130 ? v / 100 : 1; }
+    function ctlPos(pos, f) {
+      pos = pos.replace(/(right|left|bottom):(\d+)px/g, function (m, k, v) { return k + ':' + Math.round(v * f) + 'px'; });
+      if (store.get('ctl-flip', '0') === '1') pos = pos.replace(/\bright:/, 'right@:').replace(/\bleft:/, 'right:').replace('right@:', 'left:');
+      return pos;
+    }
     function rb(txt, pos, size, label, bg, bd) {
+      if (/bottom:/.test(pos)) { var f = ctlF(); pos = ctlPos(pos, f); size = Math.round(size * f); }
       return h('button', { 'aria-label': label, style: 'position:absolute;border-radius:50%;border:3px solid ' + (bd || 'rgba(255,255,255,.6)') + ';background:' + (bg || 'rgba(18,24,34,.74)') + ';color:#fff;font:700 11px var(--fu);padding:0;cursor:pointer;touch-action:none;box-shadow:0 2px 8px rgba(0,0,0,.45);width:' + size + 'px;height:' + size + 'px;' + pos }, txt);
     }
     function portrait(key, skn) {
@@ -3270,7 +3283,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       if (!G || !G.live || !box || !cv || el.hidden) return;
       var cw = el.clientWidth, chh = el.clientHeight; if (!cw || !chh) return;
       rot = chh > cw; VW = rot ? chh : cw; VH = rot ? cw : chh;
-      ZOOM = clamp(VH / 380, 0.85, phone.hasAttribute('data-pc') ? 2.4 : 1.5); DPR = Math.min(2, window.devicePixelRatio || 1);
+      ZOOM = clamp(VH / 380, 0.85, phone.hasAttribute('data-pc') ? 2.4 : 1.5); DPR = store.get('lowgfx', '0') === '1' ? 1 : Math.min(2, window.devicePixelRatio || 1);
       cv.width = Math.round(VW * DPR); cv.height = Math.round(VH * DPR);
       box.style.cssText = boxStyle(cw);
       if (!G.net) draw();
@@ -3282,7 +3295,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       el.style.overflow = 'hidden';
       var cw = el.clientWidth || 360, chh = el.clientHeight || 620;
       rot = chh > cw; VW = rot ? chh : cw; VH = rot ? cw : chh;
-      ZOOM = clamp(VH / 380, 0.85, phone.hasAttribute('data-pc') ? 2.4 : 1.5); DPR = Math.min(2, window.devicePixelRatio || 1);
+      ZOOM = clamp(VH / 380, 0.85, phone.hasAttribute('data-pc') ? 2.4 : 1.5); DPR = store.get('lowgfx', '0') === '1' ? 1 : Math.min(2, window.devicePixelRatio || 1);
       C0 = { card: cssv('--os-card'), line: cssv('--os-line') };
       if (!BG) BG = makeBG();
       cv = h('canvas', { width: Math.round(VW * DPR), height: Math.round(VH * DPR), style: 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none' });
@@ -3293,7 +3306,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         var DF = { easy: [0.8, 1.1], normal: [1, 1], hard: [1.25, 1] }[store.get('diff', 'normal')] || [1, 1]; G.dmul = { easy: 0.7, normal: 1, hard: 1.3 }[store.get('diff', 'normal')] || 1;
         G.hero.forEach(function (u) { if (u === G.P) return; var f = u.team === 1 ? DF[0] : DF[1]; u.hp = u.mhp = Math.round(u.mhp * f); u.dmg = Math.round(u.dmg * f); }); G.P.spell = store.get('spell', 'heal'); applyEmb(G.P, SV.emb); applyTal(G.P, SV.tal); G.P.skn = SV.skin + 1; feed('Разрушайте башни: вражеская база справа'); if (SV.games < 3) { feed('Умения открываются на уровнях 1, 2 и 4'); feed('Лавка вверху справа: покупайте предметы за золото'); feed('Джойстик слева, Атака справа'); } }
       knob = h('div', { style: 'position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:rgba(255,255,255,.8);box-shadow:0 2px 6px rgba(0,0,0,.4);pointer-events:none' });
-      joy = h('div', { 'aria-label': 'Джойстик', style: 'position:absolute;left:18px;bottom:16px;width:120px;height:120px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(18,24,34,.42);touch-action:none' }, knob);
+      joy = h('div', { 'aria-label': 'Джойстик', style: 'position:absolute;' + ctlPos('left:18px;bottom:16px', ctlF()) + ';width:' + Math.round(120 * ctlF()) + 'px;height:' + Math.round(120 * ctlF()) + 'px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(18,24,34,.42);touch-action:none' }, knob);
       joy.addEventListener('pointerdown', function (e) { joyOn = true; try { joy.setPointerCapture(e.pointerId); } catch (x) {} jmove(e); });
       joy.addEventListener('pointermove', function (e) { if (joyOn) jmove(e); });
       joy.addEventListener('pointerup', jend); joy.addEventListener('pointercancel', jend);
@@ -3574,9 +3587,17 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       var o = h('input', { class: 'in', type: 'password', placeholder: 'Старый пароль', maxlength: '64', autocomplete: 'current-password', style: 'width:100%;box-sizing:border-box' });
       var n = h('input', { class: 'in', type: 'password', placeholder: 'Новый пароль (от 6 символов)', maxlength: '64', autocomplete: 'new-password', style: 'width:100%;box-sizing:border-box' });
       var res = h('div', { style: 'color:#ffb4a8;min-height:20px;margin:6px 0' }, msg || '');
+      var dp = h('input', { class: 'in', type: 'password', placeholder: 'Пароль для подтверждения', maxlength: '64', autocomplete: 'off', style: 'width:100%;box-sizing:border-box' });
       el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Смена пароля'), h('div', { class: 'stack' }, o, n, res,
-        h('button', { class: 'btn primary', onclick: function () { res.style.color = 'var(--os-sub)'; res.textContent = 'Подождите…'; api('/api/passwd', { old: o.value, pass: n.value }, function (d) { if (d.ok) { o.value = ''; n.value = ''; res.style.color = '#4cd68a'; res.textContent = 'Пароль изменён'; } else { res.style.color = '#ffb4a8'; res.textContent = d.err || 'Ошибка'; } }); } }, 'Сменить пароль'),
-        h('button', { class: 'btn', onclick: function () { pickView(); } }, 'Назад'))));
+        h('button', { class: 'btn primary', onclick: function () { res.style.color = 'var(--os-sub)'; res.textContent = 'Подождите…'; api('/api/passwd', { old: o.value, pass: n.value }, function (d) { if (d.ok) { if (d.token && AUTH) { AUTH.token = d.token; store.set('arena-auth', AUTH); } o.value = ''; n.value = ''; res.style.color = '#4cd68a'; res.textContent = 'Пароль изменён'; } else { res.style.color = '#ffb4a8'; res.textContent = d.err || 'Ошибка'; } }); } }, 'Сменить пароль'),
+        h('button', { class: 'btn', onclick: function () { pickView(); } }, 'Назад'),
+        h('hr', { style: 'width:100%;border:0;border-top:1px solid var(--os-line,#444);margin:10px 0' }),
+        h('b', {}, 'Удаление аккаунта'), h('small', { style: 'color:var(--os-sub)' }, 'Прогресс, герои и кристаллы пропадут навсегда. Имя останется занятым.'), dp,
+        h('button', { class: 'btn', style: 'color:#ffb4a8', onclick: function () {
+          if (!dp.value) { res.style.color = '#ffb4a8'; res.textContent = 'Введите пароль для удаления'; return; }
+          if (!confirm('Удалить аккаунт навсегда? Это нельзя отменить.')) return;
+          api('/api/delete', { pass: dp.value }, function (d) { if (d.ok) { logout(); alert('Аккаунт удалён'); } else { res.style.color = '#ffb4a8'; res.textContent = d.err || 'Ошибка'; } });
+        } }, '🗑 Удалить аккаунт'))));
     }
     function joinCode(code) {
       var m = { t: 'join', code: code, token: AUTH && AUTH.token, hero: curHero(), spell: store.get('spell', 'heal') };

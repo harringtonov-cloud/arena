@@ -17,30 +17,36 @@ const tx = (ws, o) => ws.send(JSON.stringify(o));
 
 (async () => {
   for (let i = 0; i < 100; i++) { try { if ((await fetch(BASE + '/health')).ok) break; } catch (e) {} await sleep(100); }
-  const A = await post('/api/auth', { mode: 'reg', name: 'Анна', pass: 'secret1' }), B = await post('/api/auth', { mode: 'reg', name: 'Борис', pass: 'secret2' }), C = await post('/api/auth', { mode: 'reg', name: 'Вера', pass: 'secret3' });
-  assert(A.token && B.token && C.token, 'регистрация');
+  const A = await post('/api/auth', { mode: 'reg', name: 'Анна', pass: 'secret1' }), B = await post('/api/auth', { mode: 'reg', name: 'Борис', pass: 'secret2' }), C = await post('/api/auth', { mode: 'reg', name: 'Вера', pass: 'secret3' }), D = await post('/api/auth', { mode: 'reg', name: 'Дима', pass: 'secret4' });
+  assert(A.token && B.token && C.token && D.token, 'регистрация');
 
   // смена пароля по сети
   assert.equal((await post('/api/passwd', { old: 'wrongpass', pass: 'newsecret' }, A.token)).err, 'Старый пароль неверный');
-  assert.equal((await post('/api/passwd', { old: 'secret1', pass: 'newsecret' }, A.token)).ok, 1, 'пароль сменён');
+  const pw = await post('/api/passwd', { old: 'secret1', pass: 'newsecret' }, A.token); assert.equal(pw.ok, 1, 'пароль сменён');
+  assert.equal((await get('/api/me', A.token)).err, 'auth', 'старый токен после смены пароля мёртв'); A.token = pw.token; assert((await get('/api/me', A.token)).save, 'новый токен работает');
   assert((await post('/api/auth', { mode: 'login', name: 'Анна', pass: 'newsecret' })).token, 'вход с новым паролем');
   assert.equal((await post('/api/passwd', { old: 'secret1', pass: 'newsecret' }, 'bad')).err, 'auth');
 
   // один игрок: обрыв связи не должен убивать комнату, вернуться можно
-  const s1 = await sock(); tx(s1, { t: 'create', token: B.token }); await until(() => s1.msgs.some(m => m.t === 'room'));
+  const s1 = await sock(); tx(s1, { t: 'create', token: D.token }); await until(() => s1.msgs.some(m => m.t === 'room'));
   tx(s1, { t: 'start' }); await until(() => s1.msgs.some(m => m.t === 's'));
-  assert.equal(Object.keys(await get('/api/active', B.token)).length, 0, 'пока в бою — возвращаться некуда');
+  assert.equal(Object.keys(await get('/api/active', D.token)).length, 0, 'пока в бою — возвращаться некуда');
   s1.close(); await sleep(400);
-  const act = await get('/api/active', B.token); assert(act.code, 'после обрыва бой ждёт игрока (комната жива)');
-  const s2 = await sock(); tx(s2, { t: 'rejoin', token: B.token }); await until(() => s2.msgs.some(m => m.t === 'start'));
+  const act = await get('/api/active', D.token); assert(act.code, 'после обрыва бой ждёт игрока (комната жива)');
+  const s2 = await sock(); tx(s2, { t: 'rejoin', token: D.token }); await until(() => s2.msgs.some(m => m.t === 'start'));
   const st = s2.msgs.find(m => m.t === 'start'); assert(st.me > 0, 'вернулся в бой своим героем');
   const n0 = s2.msgs.filter(m => m.t === 's').length; await until(() => s2.msgs.filter(m => m.t === 's').length > n0 + 2); // снимки идут
-  assert.equal(Object.keys(await get('/api/active', B.token)).length, 0, 'вернулся — бой больше не «потерян»');
+  assert.equal(Object.keys(await get('/api/active', D.token)).length, 0, 'вернулся — бой больше не «потерян»');
   // смена сети: старое соединение ещё «живо», а игрок уже заходит с нового — героя забирает новое соединение
-  const s3 = await sock(); tx(s3, { t: 'rejoin', token: B.token }); await until(() => s3.msgs.some(m => m.t === 'start'));
+  const s3 = await sock(); tx(s3, { t: 'rejoin', token: D.token }); await until(() => s3.msgs.some(m => m.t === 'start'));
   await until(() => s2.readyState === 3, 3000); const n3 = s3.msgs.filter(m => m.t === 's').length; await until(() => s3.msgs.filter(m => m.t === 's').length > n3 + 2);
-  tx(s3, { t: 'in', x: 1, y: 0, a: 0 }); await sleep(200); assert.equal(Object.keys(await get('/api/active', B.token)).length, 0, 'старый сокет закрыт, героя не потеряли');
+  tx(s3, { t: 'in', x: 1, y: 0, a: 0 }); await sleep(200); assert.equal(Object.keys(await get('/api/active', D.token)).length, 0, 'старый сокет закрыт, героя не потеряли');
   s3.close();
+
+  // один аккаунт — один бой: пока матч идёт, новую комнату создать нельзя (только вернуться)
+  const s4 = await sock(); tx(s4, { t: 'create', token: D.token }); await until(() => s4.msgs.some(m => m.t === 'err'));
+  assert.match(s4.msgs.find(m => m.t === 'err').m, /идёт бой/, 'второй бой тому же игроку запрещён'); s4.close();
+  const s5 = await sock(); tx(s5, { t: 'rejoin', token: D.token }); await until(() => s5.msgs.some(m => m.t === 'start')); s5.close();
 
   // голосование за сдачу: втроём (Анна и Вера в одной команде, Борис против)
   const a = await sock(), b = await sock(), c = await sock();
