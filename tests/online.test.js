@@ -44,7 +44,7 @@ const tx = (ws, o) => ws.send(JSON.stringify(o));
 
   // голосование за сдачу: втроём (Анна и Вера в одной команде, Борис против)
   const a = await sock(), b = await sock(), c = await sock();
-  tx(a, { t: 'create', token: A.token, mode: 'classic' }); await until(() => a.msgs.some(m => m.t === 'room'));
+  tx(a, { t: 'create', token: A.token, mode: 'turbo' }); await until(() => a.msgs.some(m => m.t === 'room'));
   const code = a.msgs.filter(m => m.t === 'room').pop().code;
   tx(b, { t: 'join', code, token: B.token }); tx(c, { t: 'join', code, token: C.token });
   await until(() => c.msgs.some(m => m.t === 'room') && b.msgs.some(m => m.t === 'room'));

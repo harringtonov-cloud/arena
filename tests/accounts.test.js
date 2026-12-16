@@ -28,9 +28,9 @@ const ACC = require('../accounts')({ dir: tmp, priceOf: () => 0, keys: () => ['t
 
   // награды за бои с ботами: потолок за сутки
   const acc = await ACC.get(ACC.keyOf('Тест')); let capped = false;
-  for (let i = 0; i < 9; i++) { acc.last = 0; const r = await ACC.reward(a.token, 700, true, { hero: 'tarn', k: 1, d: 0 }); assert(r.save, 'награда ' + i); if (r.capped) capped = true; }
+  for (let i = 0; i < 11; i++) { acc.last = 0; const r = await ACC.reward(a.token, 500, true, { hero: 'tarn', k: 1, d: 0 }); assert(r.save, 'награда ' + i); if (r.capped) capped = true; }
   assert.equal(acc.save.bd.g, 5000, 'за сутки не больше 5000 (без учёта выходных)'); assert(capped, 'клиент узнаёт о потолке');
-  acc.last = 0; const over = await ACC.reward(a.token, 300, true, {}); assert.equal(over.gain, 0, 'после потолка кристаллов нет'); assert.equal(acc.save.games, 10, 'бой всё равно засчитан');
+  acc.last = 0; const over = await ACC.reward(a.token, 300, true, {}); assert.equal(over.gain, 0, 'после потолка кристаллов нет'); assert.equal(acc.save.games, 12, 'бой всё равно засчитан');
 
   // сезон: не забранная награда начисляется при следующей смене сезона
   const c = await ACC.auth('reg', 'Сезон', 'secret3'), s = (await ACC.get(ACC.keyOf('Сезон'))).save;
