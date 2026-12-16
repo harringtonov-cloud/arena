@@ -36,7 +36,11 @@ const tx = (ws, o) => ws.send(JSON.stringify(o));
   const st = s2.msgs.find(m => m.t === 'start'); assert(st.me > 0, 'вернулся в бой своим героем');
   const n0 = s2.msgs.filter(m => m.t === 's').length; await until(() => s2.msgs.filter(m => m.t === 's').length > n0 + 2); // снимки идут
   assert.equal(Object.keys(await get('/api/active', B.token)).length, 0, 'вернулся — бой больше не «потерян»');
-  s2.close();
+  // смена сети: старое соединение ещё «живо», а игрок уже заходит с нового — героя забирает новое соединение
+  const s3 = await sock(); tx(s3, { t: 'rejoin', token: B.token }); await until(() => s3.msgs.some(m => m.t === 'start'));
+  await until(() => s2.readyState === 3, 3000); const n3 = s3.msgs.filter(m => m.t === 's').length; await until(() => s3.msgs.filter(m => m.t === 's').length > n3 + 2);
+  tx(s3, { t: 'in', x: 1, y: 0, a: 0 }); await sleep(200); assert.equal(Object.keys(await get('/api/active', B.token)).length, 0, 'старый сокет закрыт, героя не потеряли');
+  s3.close();
 
   // голосование за сдачу: втроём (Анна и Вера в одной команде, Борис против)
   const a = await sock(), b = await sock(), c = await sock();

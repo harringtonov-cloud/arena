@@ -137,7 +137,7 @@ function startRoom(R) {
   if (R.mode === 'chaos') { const pool = KEYS.slice().sort(() => rnd(2) - 0.5); slots.forEach(s => { s.key = pool.pop(); }); }
   R.keys = {}; R.players.forEach(p => { if (p.key) R.keys[p.id] = p.key; });
   const S = R.sim = mkSim(rnd, noStore); S.initRoom(slots, R.mode || 'classic');
-  R.players.forEach(p => { const u = S.G().hero.find(x => x.pid === p.id); if (u) send(p.ws, { t: 'start', me: u.i, team: p.team }); });
+  R.players.forEach(p => { const u = S.G().hero.find(x => x.pid === p.id); if (u) send(p.ws, { t: 'start', me: u.i, team: p.team, mode: R.mode || 'classic' }); });
   R.players.forEach(p => { p.act = Date.now(); });
   let last = Date.now(), acc = 0, n = 0; const DT = 1000 / 60;
   R.timer = setInterval(() => {
@@ -390,11 +390,21 @@ function handle(ws, m) {
       ws.R = J; ws.S = 1; J.specs.push(ws); send(ws, { t: 'start', me: h0.i, team: 0, spec: 1 });
     }
     else if (m.t === 'rejoin' && !R) {
-      const A = m._acc; let found = null;
-      for (const Q of rooms.values()) if (Q.started && Q.gone && Q.gone[A.key] && Q.sim && !Q.sim.G().over) { found = Q; break; }
+      const A = m._acc; let found = null, live = null;
+      for (const Q of rooms.values()) {
+        if (!Q.started || !Q.sim || Q.sim.G().over) continue;
+        if (Q.gone && Q.gone[A.key]) { found = Q; break; }
+        if (Q.players.some(p => p.key === A.key)) live = Q;
+      }
+      if (!found && live) { /* старое соединение ещё не отвалилось (смена сети): забираем героя на новое */
+        const p = live.players.find(x => x.key === A.key), old = p.ws; old.R = old.P = null; try { old.close(); } catch (e) {}
+        p.ws = ws; p.act = Date.now(); p.afk = 0; ws.P = p; ws.R = live;
+        const u = live.sim.G().hero.find(x => x.pid === p.id); if (u) { u.human = true; send(ws, { t: 'start', me: u.i, team: p.team, mode: live.mode || 'classic' }); }
+        return;
+      }
       if (!found) return send(ws, { t: 'err', m: 'Матч уже закончился' });
       const p = found.gone[A.key]; delete found.gone[A.key]; clearTimeout(p.penT); p.ws = ws; p.act = Date.now(); p.afk = 0; ws.P = p; ws.R = found; found.players.push(p);
-      const u = found.sim.G().hero.find(x => x.pid === p.id); if (u) { u.human = true; send(ws, { t: 'start', me: u.i, team: p.team }); }
+      const u = found.sim.G().hero.find(x => x.pid === p.id); if (u) { u.human = true; send(ws, { t: 'start', me: u.i, team: p.team, mode: found.mode || 'classic' }); }
     }
     else if (m.t === 'join' && !R) {
       const J = rooms.get(String(m.code || '').toUpperCase());
