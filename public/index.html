@@ -3071,6 +3071,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       var side = [];
       if (AUTH && NET.ok) side.push(ico('👥', 'Друзья', function () { friendsView(''); }));
       if (NET.ok) side.push(ico('🏆', 'Топ', function () { topView(); }));
+      if (AUTH) side.push(ico('🔑', 'Пароль', function () { passwdView(''); }));
       if (AUTH && NET.ok) side.push(ico('🎖️', 'Награды', function () { achView(''); }));
       if (AUTH && NET.ok) side.push(ico('🏅', 'Турнир', function () { tourView(''); }));
       if (AUTH && NET.ok) side.push(ico('🎫', 'Пропуск', function () { passView(''); }));
@@ -3249,7 +3250,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       }
       loadSave();
       el.replaceChildren(h('div', { class: 'pg' }, h('button', { class: 'btn', style: 'margin-bottom:8px', onclick: function () { pickView(); } }, '← Главный экран'), h('h2', {}, 'Герои'),
-        AUTH ? h('div', { class: 'card', style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px' }, h('b', {}, '👤 ' + AUTH.name), h('button', { class: 'btn', style: 'height:34px;padding:0 12px', onclick: logout }, 'Выйти из аккаунта')) : null,
+        AUTH ? h('div', { class: 'card', style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px' }, h('b', {}, '👤 ' + AUTH.name), h('span', { style: 'display:flex;gap:6px' }, h('button', { class: 'btn', style: 'height:34px;padding:0 12px', onclick: function () { passwdView(''); } }, '🔑 Изменить пароль'), h('button', { class: 'btn', style: 'height:34px;padding:0 12px', onclick: logout }, 'Выйти'))) : null,
         h('div', { class: 'card', style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px' }, h('b', {}, '💎 Кристаллы: ' + SV.cry), h('span', { style: 'color:var(--os-sub);font-size:13px' }, 'Героев: ' + Object.keys(HEROES).filter(function (k) { return SV.own.indexOf(k) > -1 || HEROES[k].price === 0; }).length + ' из ' + Object.keys(HEROES).length + ' · Побед: ' + SV.wins + '/' + SV.games)),
         h('p', { class: 'note-p', style: 'margin:0 0 12px' }, 'Бой 3 на 3 в горизонтальном режиме. Кристаллы дают за победу, убийства, башни и боссов. Откройте новых героев!'),
         pcCard(),
@@ -3566,7 +3567,6 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Профиль' + (AUTH && AUTH.name ? ': ' + AUTH.name : '')),
         h('div', { class: 'card stack' }, h('div', {}, '🏆 Ранг: ' + rk + ' · ' + (SV.rp || 0) + ' очков'), h('div', {}, '👍 Благодарностей от союзников: ' + (SV.lk | 0)), SV.sl ? h('button', { class: 'btn primary', style: 'margin:6px 0', onclick: function () { api('/api/season', {}, function (d) { if (d.save) setSave(d.save); profileView(); }); } }, 'Награда за сезон ' + SV.sl.s + ': 💎 ' + SV.sl.rw) : null, h('div', { style: 'font-size:12px;opacity:.7' }, 'Сезон — месяц. В начале нового очки уменьшаются вдвое, а за достигнутый ранг даётся награда.'), h('div', {}, '💎 Кристаллы: ' + SV.cry), h('div', {}, 'Боёв: ' + g + ' · Побед: ' + w + ' · Процент побед: ' + (g ? Math.round(w * 100 / g) : 0) + '%'), h('div', {}, 'Героев: ' + own.length + ' из ' + Object.keys(HEROES).length)),
         h('button', { class: 'btn', onclick: function () { topView(); } }, '🏆 Лучшие игроки'),
-        AUTH ? h('button', { class: 'btn', onclick: function () { passwdView(''); } }, '🔑 Сменить пароль') : null,
         h('b', {}, 'Последние бои'), AUTH ? (rows.length ? rows : h('p', { class: 'note-p' }, 'Пока нет боёв.')) : h('p', { class: 'note-p' }, 'История боёв сохраняется для вошедших в аккаунт.'),
         h('button', { class: 'btn', style: 'margin-top:8px', onclick: function () { pickView(); } }, 'Назад')));
     }
@@ -3576,7 +3576,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       var res = h('div', { style: 'color:#ffb4a8;min-height:20px;margin:6px 0' }, msg || '');
       el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Смена пароля'), h('div', { class: 'stack' }, o, n, res,
         h('button', { class: 'btn primary', onclick: function () { res.style.color = 'var(--os-sub)'; res.textContent = 'Подождите…'; api('/api/passwd', { old: o.value, pass: n.value }, function (d) { if (d.ok) { o.value = ''; n.value = ''; res.style.color = '#4cd68a'; res.textContent = 'Пароль изменён'; } else { res.style.color = '#ffb4a8'; res.textContent = d.err || 'Ошибка'; } }); } }, 'Сменить пароль'),
-        h('button', { class: 'btn', onclick: function () { profileView(); } }, 'Назад'))));
+        h('button', { class: 'btn', onclick: function () { pickView(); } }, 'Назад'))));
     }
     function joinCode(code) {
       var m = { t: 'join', code: code, token: AUTH && AUTH.token, hero: curHero(), spell: store.get('spell', 'heal') };
