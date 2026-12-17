@@ -4,7 +4,8 @@
   "description": "Discord-бот для игры Арена (3 на 3): настраивает каналы и роль",
   "main": "index.js",
   "scripts": {
-    "start": "node index.js"
+    "start": "node index.js",
+    "test": "node antinuke.test.js"
   },
   "engines": {
     "node": ">=18"

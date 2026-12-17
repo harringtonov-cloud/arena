@@ -14,6 +14,13 @@
 - Все действия пишутся в закрытый канал «📋｜модлог» (виден только модераторам). Это команды Discord-сервера: бан и мут в самой игре делаются в админ-панели игры.
 - Роль бота должна быть выше ролей тех, кого он наказывает.
 
+Антикраш (работает сам, команд не нужно):
+- Если один человек за 10 минут изменил или удалил больше 10 каналов, ролей или их прав, бот сразу банит его, пишет в «📋｜модлог» и отправляет владельцу сервера личное сообщение.
+- Не трогает владельца сервера, самого бота и тех, чей ID указан в `ANTINUKE_WHITELIST`. Если забанить не получилось (роль бота ниже), снимает с нарушителя все роли.
+- Нужны права бота **View Audit Log** и **Ban Members**, а его роль должна быть выше остальных. Если прав нет, `/arena-setup` предупредит.
+- Настройки (необязательно, в Environment на Render): `ANTINUKE_LIMIT` (по умолчанию 10), `ANTINUKE_WINDOW_SEC` (по умолчанию 600), `ANTINUKE_WHITELIST` (ID через запятую).
+- Бот только наказывает: удалённые каналы и роли он не восстанавливает.
+
 Каналы:
 - 📌 ИНФОРМАЦИЯ: добро-пожаловать, правила, роли, новости, обновления-игры, события-и-турниры, faq
 - ⚔️ АРЕНА: поиск-игры, результаты, рейтинг, гайды-и-тактика, поиск-команды, турнирный-зал
@@ -35,7 +42,7 @@
 ## Запуск (бесплатно, с телефона)
 
 1. discord.com/developers/applications → New Application → вкладка **Bot** → Reset Token, скопируй токен.
-2. Вкладка **OAuth2 → URL Generator**: scopes `bot` и `applications.commands`; права: Manage Channels, Manage Roles, Manage Messages, Ban Members, Kick Members, Moderate Members, Send Messages, Embed Links, View Channels. Открой ссылку и добавь бота на сервер.
+2. Вкладка **OAuth2 → URL Generator**: scopes `bot` и `applications.commands`; права: Manage Channels, Manage Roles, Manage Messages, Ban Members, Kick Members, Moderate Members, View Audit Log, Send Messages, Embed Links, View Channels. Открой ссылку и добавь бота на сервер.
 3. Положи папку `discord-bot` в репозиторий (например, как подпапку `arena/discord-bot`).
 4. Render → New → **Web Service** → репозиторий, Root Directory: `discord-bot`, Build: `npm install`, Start: `npm start`, тариф Free.
 5. Environment: `DISCORD_TOKEN` = токен, `GAME_URL` = ссылка на игру на Render.

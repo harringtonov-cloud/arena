@@ -2,11 +2,12 @@
 const http = require('node:http');
 const {
   Client, GatewayIntentBits, PermissionFlagsBits, ChannelType,
-  SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder,
+  SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, AuditLogEvent,
 } = require('discord.js');
 
 const TOKEN = process.env.DISCORD_TOKEN;
 const GAME_URL = process.env.GAME_URL || ''; // ссылка на игру на Render
+const LOGO_URL = GAME_URL ? GAME_URL.replace(/\/+$/, '') + '/icon-512.png' : null; // логотип берём с сайта игры
 const ROLE_NAME = 'Арена-игрок';
 const NEWS_CHANNEL = '📢｜новости';
 const RULES_CHANNEL = '📜｜правила';
@@ -39,7 +40,21 @@ const STAFF_ROLES = [
 
 if (!TOKEN) { console.error('Нет DISCORD_TOKEN'); process.exit(1); }
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const { createGuard } = require('./antinuke');
+// Антикраш: больше NUKE_LIMIT изменений или удалений каналов и ролей за NUKE_WINDOW — мгновенный бан.
+// Настройка (необязательно): ANTINUKE_LIMIT, ANTINUKE_WINDOW_SEC, ANTINUKE_WHITELIST (ID через запятую, их не банит).
+const guard = createGuard({
+  limit: +process.env.ANTINUKE_LIMIT || 10,
+  windowMs: (+process.env.ANTINUKE_WINDOW_SEC || 600) * 1000,
+  whitelist: String(process.env.ANTINUKE_WHITELIST || '').split(','),
+});
+const NUKE_ACTIONS = new Map([
+  [AuditLogEvent.ChannelDelete, 'удаление канала'], [AuditLogEvent.ChannelUpdate, 'изменение канала'],
+  [AuditLogEvent.ChannelOverwriteUpdate, 'изменение прав канала'], [AuditLogEvent.ChannelOverwriteDelete, 'удаление прав канала'],
+  [AuditLogEvent.RoleDelete, 'удаление роли'], [AuditLogEvent.RoleUpdate, 'изменение роли'],
+]);
+
+const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildModeration] });
 
 const commands = [
   new SlashCommandBuilder()
@@ -285,6 +300,7 @@ async function setupGuild(guild) {
     embeds: [new EmbedBuilder()
       .setColor(0xe67e22)
       .setTitle('👋 Добро пожаловать на Арену!')
+      .setThumbnail(LOGO_URL)
       .setDescription([
         '**Арена** — командная игра 3 на 3.',
         '',
@@ -303,6 +319,7 @@ async function setupGuild(guild) {
   const rulesEmbed = new EmbedBuilder()
     .setColor(0xe67e22)
     .setTitle('📜 Правила Арены')
+    .setThumbnail(LOGO_URL)
     .addFields(
       { name: '1️⃣ Общение', value: 'Уважай игроков. Без оскорблений, угроз, травли, спама и рекламы. Каждая тема — в своём канале.' },
       { name: '2️⃣ Честная игра', value: 'Запрещены читы, боты, сторонние программы и **использование багов ради выгоды**. Нашёл баг — сообщи о нём и получи награду (см. ниже).' },
@@ -463,6 +480,43 @@ async function handleMod(i) {
 
 const MOD_COMMANDS = new Set(['arena-ban', 'arena-unban', 'arena-kick', 'arena-mute', 'arena-unmute', 'arena-warn', 'arena-clear']);
 
+// ---------- Антикраш ----------
+async function punishNuker(guild, userId, count, lastAction) {
+  const mins = Math.round(guard.windowMs / 60000);
+  const reason = `Антикраш: ${count} изменений или удалений каналов и ролей за ${mins} мин`;
+  let result = '🔨 забанен';
+  try {
+    await guild.members.ban(userId, { reason, deleteMessageSeconds: 0 });
+  } catch (e) {
+    // не вышло забанить (роль бота ниже, это владелец и т.д.): хотя бы лишаем всех ролей, чтобы остановить вред
+    result = '⚠️ забанить не удалось';
+    const m = await guild.members.fetch(userId).catch(() => null);
+    if (m && m.manageable) {
+      const ok = await m.roles.set([], reason).then(() => true).catch(() => false);
+      result += ok ? ', роли сняты' : ', роли снять не удалось';
+    } else result += '. Подними роль бота выше всех остальных ролей';
+  }
+  console.log('антикраш', guild.id, userId, result);
+  const embed = new EmbedBuilder().setColor(0xc0392b).setTitle('🛡 Антикраш сработал').setTimestamp()
+    .addFields(
+      { name: 'Кто', value: `<@${userId}> (${userId})`, inline: true },
+      { name: 'Результат', value: result, inline: true },
+      { name: 'Что делал', value: `${count} действий за ${mins} мин, последнее: ${lastAction}` },
+    );
+  await modLog(guild, embed);
+  const owner = await guild.fetchOwner().catch(() => null);
+  if (owner) await owner.send({ embeds: [embed] }).catch(() => {});
+}
+
+client.on('guildAuditLogEntryCreate', async (entry, guild) => {
+  try {
+    const what = NUKE_ACTIONS.get(entry.action);
+    if (!what || !entry.executorId) return;
+    const r = guard.check(guild.id, entry.executorId, { ownerId: guild.ownerId, botId: client.user.id });
+    if (r.punish) await punishNuker(guild, entry.executorId, r.count, what);
+  } catch (e) { console.error('антикраш', e); }
+});
+
 client.once('clientReady', async () => {
   console.log('Бот запущен как', client.user.tag);
   for (const g of client.guilds.cache.values()) await registerCommands(g);
@@ -474,7 +528,10 @@ client.on('interactionCreate', async (i) => {
     if (i.isChatInputCommand() && i.commandName === 'arena-setup') {
       await i.deferReply({ ephemeral: true });
       const r = await setupGuild(i.guild);
-      return i.editReply(`Готово ✅ Новых каналов: ${r.created}\nНачало: ${r.welcome}\nПравила: ${r.rules}\nПоиск игры: ${r.lfg}\nРоль: ${r.role}`);
+      const perms = i.guild.members.me.permissions;
+      const warn = (perms.has(PermissionFlagsBits.ViewAuditLog) && perms.has(PermissionFlagsBits.BanMembers)) ? ''
+        : '\n⚠️ Антикраш не будет работать: дай боту права «Просмотр журнала аудита» и «Блокировка участников».';
+      return i.editReply(`Готово ✅ Новых каналов: ${r.created}\nНачало: ${r.welcome}\nПравила: ${r.rules}\nПоиск игры: ${r.lfg}\nРоль: ${r.role}${warn}`);
     }
     if (i.isChatInputCommand() && MOD_COMMANDS.has(i.commandName)) return handleMod(i);
     if (i.isChatInputCommand() && i.commandName === 'arena-lfg') {

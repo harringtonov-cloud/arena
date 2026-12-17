@@ -189,7 +189,8 @@ function drop(ws) {
 
 const app = express();
 app.set('trust proxy', 1);
-const page = (req, res) => res.type('html').send(HTML.replace('<head>', '<head><meta name="arena-server" content="1">'));
+/* og:image и og:url должны быть абсолютными, иначе Discord и Telegram не покажут картинку в превью ссылки */
+const page = (req, res) => { const o = req.protocol + '://' + req.get('host'); res.type('html').send(HTML.replace('<head>', '<head><meta name="arena-server" content="1"><meta property="og:url" content="' + o.replace(/[^\w:\/.\-]/g, '') + '/">').replace('content="/og-image.png"', 'content="' + o.replace(/[^\w:\/.\-]/g, '') + '/og-image.png"')); };
 app.get('/health', (req, res) => res.json({ ok: true, game: 'arena', rooms: rooms.size }));
 app.get('/', page); app.get('/index.html', page);
 if (PUB !== __dirname) app.use(express.static(PUB, { index: false }));

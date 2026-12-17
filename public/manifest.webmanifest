@@ -1,0 +1,16 @@
+{
+  "name": "Арена",
+  "short_name": "Арена",
+  "description": "Командная игра 3 на 3: герои, башни, кланы и турниры",
+  "lang": "ru",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#110e1f",
+  "theme_color": "#110e1f",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
