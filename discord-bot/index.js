@@ -2,7 +2,7 @@
 const http = require('node:http');
 const {
   Client, GatewayIntentBits, PermissionFlagsBits, ChannelType,
-  SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
+  SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder,
 } = require('discord.js');
 
 const TOKEN = process.env.DISCORD_TOKEN;
@@ -11,6 +11,27 @@ const ROLE_NAME = 'Арена-игрок';
 const NEWS_CHANNEL = '📢｜новости';
 const RULES_CHANNEL = '📜｜правила';
 const LFG_CHANNEL = '🔎｜поиск-игры';
+const ROLES_CHANNEL = '🎭｜роли';
+const NEWS_ROLE = '📢 Новости';
+
+// Роли, которые игрок выбирает сам (меню в канале «роли»)
+const SELF_ROLES = [
+  { name: ROLE_NAME, color: 0xe67e22, label: '⚔️ Арена-игрок', desc: 'Звать на матчи 3 на 3' },
+  { name: NEWS_ROLE, color: 0x3498db, label: '📢 Новости', desc: 'Уведомления о новостях игры' },
+  { name: '🆕 Обновления', color: 0x2ecc71, label: '🆕 Обновления', desc: 'Уведомления о патчах и обновлениях' },
+  { name: '🎉 Турниры', color: 0xf1c40f, label: '🎉 Турниры', desc: 'Уведомления о турнирах и ивентах' },
+  { name: '📱 Телефон', color: 0x95a5a6, label: '📱 Телефон', desc: 'Я играю с телефона' },
+  { name: '💻 ПК', color: 0x7f8c8d, label: '💻 ПК', desc: 'Я играю с компьютера' },
+];
+// Роли, которые выдаёт администратор вручную (ранги и персонал)
+const STAFF_ROLES = [
+  { name: '🛡 Модератор', color: 0xe74c3c, hoist: true },
+  { name: '🏆 Чемпион', color: 0xf39c12, hoist: true },
+  { name: '💎 Легенда', color: 0x1abc9c, hoist: true },
+  { name: '🥇 Мастер', color: 0xf1c40f, hoist: true },
+  { name: '🥈 Боец', color: 0xbdc3c7, hoist: true },
+  { name: '🥉 Новичок', color: 0xcd7f32, hoist: true },
+];
 
 if (!TOKEN) { console.error('Нет DISCORD_TOKEN'); process.exit(1); }
 
@@ -31,7 +52,7 @@ const commands = [
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .addStringOption(o => o.setName('заголовок').setDescription('Заголовок новости').setRequired(true))
     .addStringOption(o => o.setName('текст').setDescription('Текст новости (\\n — перенос строки)').setRequired(true))
-    .addBooleanOption(o => o.setName('пинг').setDescription('Позвать всех с ролью Арена-игрок').setRequired(false)),
+    .addBooleanOption(o => o.setName('пинг').setDescription('Позвать всех с ролью «Новости»').setRequired(false)),
 ].map(c => c.toJSON());
 
 // Структура сервера. ro = только чтение (писать может только админ/бот), topic = описание канала.
@@ -43,6 +64,7 @@ const LAYOUT = [
     channels: [
       { name: '👋｜добро-пожаловать', ro: true, topic: 'Начни отсюда: что это за сервер и как играть' },
       { name: RULES_CHANNEL, ro: true, topic: 'Правила сервера' },
+      { name: ROLES_CHANNEL, ro: true, topic: 'Выбери роли: уведомления и устройство' },
       { name: NEWS_CHANNEL, ro: true, topic: 'Новости игры и сервера' },
       { name: '🆕｜обновления-игры', ro: true, topic: 'Что нового в игре: патчи, баланс, новые карты' },
       { name: '🎉｜события-и-турниры', ro: true, topic: 'Анонсы турниров, ивентов и розыгрышей' },
@@ -121,8 +143,18 @@ async function setupGuild(guild) {
   const me = client.user.id;
   const everyone = guild.roles.everyone.id;
 
-  const role = guild.roles.cache.find(r => r.name === ROLE_NAME)
-    || await guild.roles.create({ name: ROLE_NAME, color: 0xe67e22, mentionable: true, reason: 'Арена: настройка' });
+  for (const r of SELF_ROLES) {
+    if (!guild.roles.cache.find(x => x.name === r.name)) {
+      await guild.roles.create({ name: r.name, color: r.color, mentionable: true, reason: 'Арена: настройка' });
+    }
+  }
+  for (const r of STAFF_ROLES) {
+    if (!guild.roles.cache.find(x => x.name === r.name)) {
+      await guild.roles.create({ name: r.name, color: r.color, hoist: r.hoist, mentionable: false, reason: 'Арена: настройка' });
+    }
+  }
+  await guild.roles.fetch();
+  const role = guild.roles.cache.find(r => r.name === ROLE_NAME);
 
   const botAllow = { id: me, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ManageChannels] };
   const readOnly = [
@@ -150,6 +182,7 @@ async function setupGuild(guild) {
   const news = byName[NEWS_CHANNEL];
   const lfg = byName[LFG_CHANNEL];
   const faq = byName['❓｜faq'];
+  const rolesCh = byName[ROLES_CHANNEL];
   const updates = byName['🆕｜обновления-игры'];
   const events = byName['🎉｜события-и-турниры'];
 
@@ -157,6 +190,27 @@ async function setupGuild(guild) {
     new ButtonBuilder().setCustomId('arena_role').setLabel('Получить / снять роль').setStyle(ButtonStyle.Success),
     ...(GAME_URL ? [new ButtonBuilder().setLabel('Играть').setStyle(ButtonStyle.Link).setURL(GAME_URL)] : []),
   );
+
+  // Выбор ролей
+  const menu = new StringSelectMenuBuilder()
+    .setCustomId('arena_roles')
+    .setPlaceholder('Выбери свои роли')
+    .setMinValues(0)
+    .setMaxValues(SELF_ROLES.length)
+    .addOptions(SELF_ROLES.map(r => ({ label: r.label, description: r.desc, value: r.name })));
+  await postOnce(rolesCh, {
+    embeds: [new EmbedBuilder()
+      .setColor(0xe67e22)
+      .setTitle('🎭 Роли')
+      .setDescription([
+        'Выбери в меню ниже, какие уведомления получать и с чего ты играешь. Меню можно открыть снова и поменять выбор.',
+        '',
+        ...SELF_ROLES.map(r => `${r.label} — ${r.desc}`),
+        '',
+        '**Ранги** (🥉 Новичок, 🥈 Боец, 🥇 Мастер, 💎 Легенда, 🏆 Чемпион) и **🛡 Модератор** выдаёт администратор.',
+      ].join('\n'))],
+    components: [new ActionRowBuilder().addComponents(menu)],
+  });
 
   // Приветствие
   await postOnce(welcome, {
@@ -169,6 +223,7 @@ async function setupGuild(guild) {
         '📜 Прочитай правила в «' + RULES_CHANNEL + '»',
         '📢 Новости игры — в «' + NEWS_CHANNEL + '»',
         '🔎 Ищи команду в «' + LFG_CHANNEL + '»',
+        '🎭 Выбери роли в «' + ROLES_CHANNEL + '»',
         '❓ Вопросы — в «🙋｜помощь», ответы на частые — в «❓｜faq»',
         '',
         'Нажми «Получить роль», чтобы тебя звали на матчи.',
@@ -247,7 +302,7 @@ client.on('interactionCreate', async (i) => {
       const title = i.options.getString('заголовок');
       const text = i.options.getString('текст').replace(/\\n/g, '\n');
       const ping = i.options.getBoolean('пинг');
-      const role = i.guild.roles.cache.find(r => r.name === ROLE_NAME);
+      const role = i.guild.roles.cache.find(r => r.name === NEWS_ROLE) || i.guild.roles.cache.find(r => r.name === ROLE_NAME);
       const embed = new EmbedBuilder().setColor(0xe67e22).setTitle(`📢 ${title}`).setDescription(text).setTimestamp();
       await channel.send({
         content: ping && role ? `<@&${role.id}>` : undefined,
@@ -255,6 +310,18 @@ client.on('interactionCreate', async (i) => {
         allowedMentions: ping && role ? { roles: [role.id] } : { parse: [] },
       });
       return i.reply({ content: `Опубликовано в ${channel} ✅`, ephemeral: true });
+    }
+    if (i.isStringSelectMenu() && i.customId === 'arena_roles') {
+      await i.deferReply({ ephemeral: true });
+      const chosen = new Set(i.values);
+      for (const r of SELF_ROLES) {
+        const role = i.guild.roles.cache.find(x => x.name === r.name);
+        if (!role) continue;
+        const has = i.member.roles.cache.has(role.id);
+        if (chosen.has(r.name) && !has) await i.member.roles.add(role);
+        if (!chosen.has(r.name) && has) await i.member.roles.remove(role);
+      }
+      return i.editReply(chosen.size ? 'Роли обновлены ✅' : 'Роли сняты');
     }
     if (i.isButton() && i.customId === 'arena_role') {
       const role = i.guild.roles.cache.find(r => r.name === ROLE_NAME);
