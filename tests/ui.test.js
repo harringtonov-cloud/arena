@@ -33,6 +33,15 @@ async function player(browser, name) {
   await b.getByRole('button', { name: 'Сменить пароль' }).click(); await b.getByText('Пароль изменён').waitFor({ timeout: 8000 });
   await b.getByRole('button', { name: 'Назад' }).click(); await b.getByText('ИГРАТЬ').first().waitFor({ timeout: 8000 });
 
+  // колесо удачи в ивентах: одна попытка в день
+  await b.getByRole('button', { name: /Ивенты/ }).first().click();
+  await b.getByText('Колесо удачи').waitFor({ timeout: 8000 });
+  await b.getByRole('button', { name: /Крутить/ }).click();
+  await b.getByText(/🎉 (\+\d+ 💎|Новый герой)/).waitFor({ timeout: 8000 });
+  await b.getByRole('button', { name: /Крутить/ }).click(); // повторно не сработает
+  assert.equal(await b.getByText(/🎉 (\+\d+ 💎|Новый герой)/).count(), 1);
+  await b.evaluate(() => { const x = [...document.querySelectorAll('button')].find(e => e.textContent === '✕'); x && x.click(); });
+
   // друзья: Анна добавляет Бориса, Борис принимает
   await a.getByRole('button', { name: /Друзья/ }).click();
   await a.getByPlaceholder('Имя игрока').fill('Борис'); await a.getByRole('button', { name: 'Добавить' }).click();

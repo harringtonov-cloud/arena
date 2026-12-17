@@ -279,6 +279,7 @@ app.get('/api/live', wrap(async (req, res) => {
 app.get('/api/active', wrap(async (req, res) => { const m = await ACC.me(bearer(req)); if (!m) return res.json({}); for (const Q of rooms.values()) if (Q.started && Q.gone && Q.gone[m.key] && Q.sim && !Q.sim.G().over) return res.json({ code: Q.code }); res.json({}); }));
 app.post('/api/season', wrap(async (req, res) => limited(req, 20) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await ACC.seasonClaim(bearer(req)))));
 app.post('/api/ach', wrap(async (req, res) => limited(req, 40) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await ACC.ach(bearer(req), String((req.body || {}).id || '')))));
+app.post('/api/wheel', wrap(async (req, res) => limited(req, 20) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await ACC.wheel(bearer(req)))));
 app.post('/api/passwd', wrap(async (req, res) => { if (limited(req, 10)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await ACC.changePass(bearer(req), b.old, b.pass)); }));
 app.post('/api/delete', wrap(async (req, res) => {
   if (limited(req, 5)) return res.status(429).json({ err: 'Слишком часто' });
