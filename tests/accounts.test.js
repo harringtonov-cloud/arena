@@ -68,6 +68,11 @@ const ACC = require('../accounts')({ dir: tmp, priceOf: () => 0, keys: () => ['t
   assert((await ACC.wheel(w.token)).err, 'второй раз за день нельзя'); assert.equal(w1.save.ev.wh.can, false, 'клиент видит, что попытка использована');
   ws.wh = { d: '2020-01-01' }; assert((await ACC.wheel(w.token)).save, 'на следующий день снова можно');
   assert((await ACC.wheel('bad')).err, 'без входа нельзя');
+  // герой дня: бой за него даёт +50%
+  const hd = ACC.hotd(), other = ['tarn', 'a', 'b', 'c', 'd', 'e'].find(k => k !== hd); assert(hd && hd === ACC.hotd(), 'герой дня стабилен в течение дня');
+  const g = await ACC.auth('reg', 'Герой', 'secret7'), gs = (await ACC.get(ACC.keyOf('Герой'))).save, ga = await ACC.get(ACC.keyOf('Герой')); assert.equal(g.save.ev.hd, hd, 'клиент знает героя дня');
+  const wkm = (new Date(Date.now() + 5 * 3600e3).getUTCDay() % 6 === 0) ? 2 : 1; ga.last = 0; const r1 = await ACC.reward(g.token, 100, true, { hero: other }); ga.last = 0; const r2 = await ACC.reward(g.token, 100, true, { hero: hd });
+  assert.equal(r1.gain, 100 * wkm, 'обычный герой без бонуса'); assert.equal(r2.gain, 150 * wkm, 'герой дня +50%');
   // удаление аккаунта: нужен пароль; имя остаётся занятым, войти нельзя
   const d = await ACC.auth('reg', 'Удалить', 'secret4'); assert(d.token);
   assert.equal((await ACC.deleteAcc(d.token, 'wrongpass')).err, 'Пароль неверный'); assert((await ACC.me(d.token)), 'после неверного пароля аккаунт цел');
