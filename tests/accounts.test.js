@@ -73,6 +73,15 @@ const ACC = require('../accounts')({ dir: tmp, priceOf: () => 0, keys: () => ['t
   const g = await ACC.auth('reg', 'Герой', 'secret7'), gs = (await ACC.get(ACC.keyOf('Герой'))).save, ga = await ACC.get(ACC.keyOf('Герой')); assert.equal(g.save.ev.hd, hd, 'клиент знает героя дня');
   const wkm = (new Date(Date.now() + 5 * 3600e3).getUTCDay() % 6 === 0) ? 2 : 1; ga.last = 0; const r1 = await ACC.reward(g.token, 100, true, { hero: other }); ga.last = 0; const r2 = await ACC.reward(g.token, 100, true, { hero: hd });
   assert.equal(r1.gain, 100 * wkm, 'обычный герой без бонуса'); assert.equal(r2.gain, 150 * wkm, 'герой дня +50%');
+  // босс недели: урон от боёв, награды по ступеням и за победу над боссом
+  const rz = await ACC.auth('reg', 'Рейд', 'secret8'), rzz = await ACC.get(ACC.keyOf('Рейд')); rzz.save.cry = 0; assert.equal((await ACC.raidView(rz.token)).me.d, 0);
+  rzz.last = 0; await ACC.reward(rz.token, 400, true, { hero: 'tarn' }); await new Promise(r => setTimeout(r, 60));
+  const rv = await ACC.raidView(rz.token); assert(rv.me.d >= 400 && rv.dmg >= 400 && rv.n >= 1, 'урон засчитан и виден всем'); assert(rv.boss && rv.max === 60000);
+  assert((await ACC.raidClaim(rz.token, 't1')).err, 'вторая ступень закрыта'); const rc = await ACC.raidClaim(rz.token, 't0'); assert(rc.save && rzz.save.cry >= 100, 'ступень выдана'); assert((await ACC.raidClaim(rz.token, 't0')).err, 'ступень один раз');
+  assert.equal((await ACC.raidClaim(rz.token, 'win')).err, 'Босс ещё жив');
+  const gk = 'raid:' + rv.w, gd = await ACC.get(gk); const cry0 = rzz.save.cry; gd.dmg = 60000; await ACC.put(gk, gd);
+  assert((await ACC.raidClaim(rz.token, 'win')).save, 'награда за победу'); assert.equal(rzz.save.cry, cry0 + 500); assert((await ACC.raidClaim(rz.token, 'win')).err, 'победа один раз'); assert((await ACC.raidView(rz.token)).dead);
+  assert((await ACC.raidView('bad')).err, 'без входа нельзя');
   // удаление аккаунта: нужен пароль; имя остаётся занятым, войти нельзя
   const d = await ACC.auth('reg', 'Удалить', 'secret4'); assert(d.token);
   assert.equal((await ACC.deleteAcc(d.token, 'wrongpass')).err, 'Пароль неверный'); assert((await ACC.me(d.token)), 'после неверного пароля аккаунт цел');

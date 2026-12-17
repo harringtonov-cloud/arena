@@ -35,7 +35,7 @@ async function player(browser, name) {
 
   // колесо удачи в ивентах: одна попытка в день
   await b.getByRole('button', { name: /Ивенты/ }).first().click();
-  await b.getByText('Колесо удачи').waitFor({ timeout: 8000 }); await b.getByText(/Герой дня:/).waitFor({ timeout: 3000 });
+  await b.getByText('Колесо удачи').waitFor({ timeout: 8000 }); await b.getByText(/Герой дня:/).waitFor({ timeout: 3000 }); await b.getByText(/Босс недели: /).waitFor({ timeout: 5000 });
   await b.getByRole('button', { name: /Крутить/ }).click();
   await b.getByText(/🎉 (\+\d+ 💎|Новый герой)/).waitFor({ timeout: 8000 });
   await b.getByRole('button', { name: /Крутить/ }).click(); // повторно не сработает
