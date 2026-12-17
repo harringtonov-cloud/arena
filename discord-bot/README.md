@@ -12,6 +12,10 @@
 - 🛠 ПОДДЕРЖКА: предложения, баги, помощь
 - 🔊 ГОЛОСОВЫЕ: Лобби, Команда 1, Команда 2 (по 3 места), Болталка, Другие игры, Музыка, AFK
 
+Правила и награда за баг:
+- Правила публикуются в «📜｜правила», при повторном `/arena-setup` бот обновляет это сообщение (старое редактируется, дубль не создаётся). Текст правил — в `index.js`, блок «Правила».
+- За подтверждённый новый баг игрок получает `BUG_REWARD` кристаллов (по умолчанию 500, константа вверху `index.js`). Админ выдаёт их вручную через админ-панель игры («Выдать 💎…»). Шаблон сообщения о баге закреплён в «🐞｜баги».
+
 Роли:
 - Выбирает игрок сам (меню в «🎭｜роли»): ⚔️ Арена-игрок, 📢 Новости, 🆕 Обновления, 🎉 Турниры, 📱 Телефон, 💻 ПК
 - Выдаёт админ вручную: 🥉 Новичок, 🥈 Боец, 🥇 Мастер, 💎 Легенда, 🏆 Чемпион, 🛡 Модератор
@@ -21,7 +25,7 @@
 ## Запуск (бесплатно, с телефона)
 
 1. discord.com/developers/applications → New Application → вкладка **Bot** → Reset Token, скопируй токен.
-2. Вкладка **OAuth2 → URL Generator**: scopes `bot` и `applications.commands`; права: Manage Channels, Manage Roles, Send Messages, Embed Links, View Channels. Открой ссылку и добавь бота на сервер.
+2. Вкладка **OAuth2 → URL Generator**: scopes `bot` и `applications.commands`; права: Manage Channels, Manage Roles, Manage Messages (чтобы закреплять сообщения), Send Messages, Embed Links, View Channels. Открой ссылку и добавь бота на сервер.
 3. Положи папку `discord-bot` в репозиторий (например, как подпапку `arena/discord-bot`).
 4. Render → New → **Web Service** → репозиторий, Root Directory: `discord-bot`, Build: `npm install`, Start: `npm start`, тариф Free.
 5. Environment: `DISCORD_TOKEN` = токен, `GAME_URL` = ссылка на игру на Render.

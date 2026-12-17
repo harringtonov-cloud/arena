@@ -13,6 +13,8 @@ const RULES_CHANNEL = '📜｜правила';
 const LFG_CHANNEL = '🔎｜поиск-игры';
 const ROLES_CHANNEL = '🎭｜роли';
 const NEWS_ROLE = '📢 Новости';
+const BUG_CHANNEL = '🐞｜баги';
+const BUG_REWARD = 500; // кристаллов за найденный баг
 
 // Роли, которые игрок выбирает сам (меню в канале «роли»)
 const SELF_ROLES = [
@@ -137,6 +139,15 @@ async function postOnce(channel, payload) {
   return true;
 }
 
+// Как postOnce, но если бот уже публиковал здесь сообщение с embed, обновляет его (чтобы правила можно было менять).
+async function postOrUpdate(channel, payload) {
+  const msgs = await channel.messages.fetch({ limit: 20 }).catch(() => null);
+  const mine = msgs && msgs.find(m => m.author.id === client.user.id && m.embeds.length);
+  if (mine) { await mine.edit(payload); return false; }
+  await channel.send(payload);
+  return true;
+}
+
 async function setupGuild(guild) {
   await guild.channels.fetch();
   await guild.roles.fetch();
@@ -198,7 +209,7 @@ async function setupGuild(guild) {
     .setMinValues(0)
     .setMaxValues(SELF_ROLES.length)
     .addOptions(SELF_ROLES.map(r => ({ label: r.label, description: r.desc, value: r.name })));
-  await postOnce(rolesCh, {
+  await postOrUpdate(rolesCh, {
     embeds: [new EmbedBuilder()
       .setColor(0xe67e22)
       .setTitle('🎭 Роли')
@@ -213,7 +224,7 @@ async function setupGuild(guild) {
   });
 
   // Приветствие
-  await postOnce(welcome, {
+  await postOrUpdate(welcome, {
     embeds: [new EmbedBuilder()
       .setColor(0xe67e22)
       .setTitle('👋 Добро пожаловать на Арену!')
@@ -232,23 +243,49 @@ async function setupGuild(guild) {
   });
 
   // Правила
-  await postOnce(rules, {
+  const rulesEmbed = new EmbedBuilder()
+    .setColor(0xe67e22)
+    .setTitle('📜 Правила Арены')
+    .addFields(
+      { name: '1️⃣ Общение', value: 'Уважай игроков. Без оскорблений, угроз, травли, спама и рекламы. Каждая тема — в своём канале.' },
+      { name: '2️⃣ Честная игра', value: 'Запрещены читы, боты, сторонние программы и **использование багов ради выгоды**. Нашёл баг — сообщи о нём и получи награду (см. ниже).' },
+      { name: '3️⃣ Аккаунт', value: 'Один игрок — один аккаунт. Пароль восстановить нельзя: никому его не говори, администрация пароль не спрашивает. Продажа и обмен аккаунтов запрещены.' },
+      { name: '4️⃣ Матчи 3 на 3', value: `Команду собирай в «${LFG_CHANNEL}», результаты пиши в «🏆｜результаты». Не сливай матчи специально и не мешай своей команде.` },
+      { name: `🐞 Награда за баг — ${BUG_REWARD} 💎`, value: [
+        `За каждый **подтверждённый** баг администрация выдаёт **${BUG_REWARD} кристаллов** на твой аккаунт.`,
+        `Как сообщить: напиши в «${BUG_CHANNEL}» по шаблону из закреплённого там сообщения.`,
+        'Награда только за **новый** баг: если о нём уже писали, кристаллов не будет.',
+        'Награда выдаётся после проверки. Не нужно писать «где мои кристаллы» — администратор ответит в твоём сообщении.',
+        'Баг нужно только сообщить. Если ты пользовался им, чтобы получить кристаллы или победы, награды не будет, а аккаунт могут наказать.',
+        'Серьёзные ошибки (потеря прогресса, доступ к чужим аккаунтам) администрация может оценить выше.',
+      ].join('\n') },
+      { name: '⚠️ Нарушения', value: 'Предупреждение → мут → бан. За читы и использование багов можно получить бан сразу, а нечестные кристаллы будут сняты.' },
+    )
+    .setFooter({ text: 'Незнание правил не освобождает от ответственности. Правила могут обновляться.' });
+  await postOrUpdate(rules, { embeds: [rulesEmbed], components: [row] });
+
+  // Закреплённая инструкция в канале багов
+  const bugs = byName[BUG_CHANNEL];
+  const bugMsgNew = await postOrUpdate(bugs, {
     embeds: [new EmbedBuilder()
-      .setColor(0xe67e22)
-      .setTitle('⚔️ Арена — 3 на 3')
+      .setColor(0xe74c3c)
+      .setTitle(`🐞 Нашёл баг — получи ${BUG_REWARD} 💎`)
       .setDescription([
-        '**Правила сервера**',
-        '1. Уважай игроков, без оскорблений и спама.',
-        '2. Матчи 3 на 3: собирай команду в «' + LFG_CHANNEL + '».',
-        '3. Результаты матчей пиши в «🏆｜результаты».',
-        '4. Читай новости игры в «' + NEWS_CHANNEL + '».',
-        '5. Баги и идеи — в «🐞｜баги» и «💡｜предложения».',
-        '6. Каждая тема — в своём канале.',
-        '',
-        'Нажми «Получить роль», чтобы тебя звали на матчи.',
+        '**Шаблон сообщения:**',
+        '```',
+        'Ник в игре:',
+        'Что случилось:',
+        'Как повторить (по шагам):',
+        'Устройство и браузер:',
+        'Скриншот или видео (если есть):',
+        '```',
+        `Если баг новый и подтвердится, получишь **${BUG_REWARD} кристаллов**. Подробности — в «${RULES_CHANNEL}».`,
       ].join('\n'))],
-    components: [row],
   });
+  if (bugMsgNew) {
+    const last = (await bugs.messages.fetch({ limit: 5 }).catch(() => null))?.find(m => m.author.id === client.user.id);
+    if (last) await last.pin().catch(() => {});
+  }
 
   await postOnce(lfg, {
     content: `Здесь ищем команду. Напиши **/arena-lfg**, и бот позовёт всех с ролью <@&${role.id}>.`,
@@ -259,7 +296,7 @@ async function setupGuild(guild) {
   });
   await postOnce(updates, { content: '🆕 Здесь будут появляться патчи и обновления игры.' });
   await postOnce(events, { content: '🎉 Здесь будут анонсы турниров и ивентов.' });
-  await postOnce(faq, {
+  await postOrUpdate(faq, {
     embeds: [new EmbedBuilder()
       .setColor(0x3498db)
       .setTitle('❓ Частые вопросы')
@@ -267,7 +304,8 @@ async function setupGuild(guild) {
         '**Как начать играть?**' + (GAME_URL ? ` Открой ${GAME_URL}` : ' Нажми кнопку «Играть» в приветствии.'),
         '**Как найти команду?** Напиши **/arena-lfg** в «' + LFG_CHANNEL + '».',
         '**Как получить роль?** Кнопка «Получить роль» в правилах.',
-        '**Нашёл баг?** Опиши его в «🐞｜баги».',
+        `**Нашёл баг?** Опиши его в «${BUG_CHANNEL}» и получи ${BUG_REWARD} 💎, если баг новый и подтвердится.`,
+        '**Забыл пароль?** Восстановить его нельзя, создай новый аккаунт и не теряй пароль.',
       ].join('\n\n'))],
   });
 
