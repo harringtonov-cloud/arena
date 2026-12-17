@@ -8,7 +8,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000}
  #phone{position:fixed!important;top:0;left:100%;width:100vh!important;height:100vw!important;width:100dvh!important;height:100dvw!important;transform-origin:0 0;transform:rotate(90deg)}
 }
 </style>
-</head><body>
+<link rel="icon" type="image/svg+xml" href="/arena-logo.svg"><link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#110e1f"><meta property="og:type" content="website"><meta property="og:title" content="Арена"><meta property="og:description" content="Командная игра 3 на 3: герои, башни, кланы и турниры"><meta property="og:image" content="/og-image.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"></head><body>
 <title>Арена</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Roboto+Mono:wght@400;500&display=swap">
 <style>
@@ -3035,14 +3035,16 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       var st = h('div', { style: 'color:var(--os-sub);min-height:20px;margin:6px 0' }, msg || '');
       var nm = h('input', { class: 'in', placeholder: 'Имя (3–14 символов)', maxlength: '14', autocomplete: 'username', style: 'width:100%;box-sizing:border-box' });
       var pw = h('input', { class: 'in', type: 'password', placeholder: 'Пароль (от 6 символов)', maxlength: '64', autocomplete: 'current-password', style: 'width:100%;box-sizing:border-box' });
+      var fl = h('p', { class: 'note-p', style: 'margin:0 0 10px;font-weight:700;color:#ffb347' });
+      api('/api/founders', null, function (d) { if (d && d.left > 0) fl.textContent = '🎁 Первым ' + d.total + ' игрокам по ' + d.bonus + ' кристаллов! Осталось мест: ' + d.left; });
       function go(mode) {
         st.textContent = 'Подождите… сервер мог заснуть, это до минуты';
         api('/api/auth', { mode: mode, name: nm.value, pass: pw.value }, function (d) {
-          if (d.token) { AUTH = { token: d.token, name: d.name }; store.set('arena-auth', AUTH); setSave(d.save); pickView(); }
+          if (d.token) { AUTH = { token: d.token, name: d.name }; store.set('arena-auth', AUTH); setSave(d.save); pickView(); if (d.founder) { try { alert('Вы один из первых 150 игроков (№' + d.founder + ')! Бонус: +' + d.bonus + ' кристаллов.'); } catch (e) {} } }
           else st.textContent = d.err || 'Ошибка';
         });
       }
-      el.replaceChildren(h('div', { class: 'pg' }, h('h2', {}, 'Вход в Арену'),
+      el.replaceChildren(h('div', { class: 'pg' }, h('img', { src: '/arena-logo.svg', alt: 'Арена', style: 'display:block;width:96px;height:96px;margin:0 auto 8px' }), h('h2', {}, 'Вход в Арену'), fl,
         h('p', { class: 'note-p', style: 'margin:0 0 10px' }, 'У каждого игрока свой аккаунт: кристаллы и купленные герои сохраняются на сервере и доступны с любого телефона. Запомните пароль: восстановить его нельзя.'),
         h('div', { class: 'stack' }, nm, pw, st,
           h('button', { class: 'btn primary', onclick: function () { go('login'); } }, 'Войти'),

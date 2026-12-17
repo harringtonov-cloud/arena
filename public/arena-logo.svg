@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="70%">
+      <stop offset="0" stop-color="#3a2554"/>
+      <stop offset="1" stop-color="#110e1f"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffc065"/>
+      <stop offset="0.5" stop-color="#e67e22"/>
+      <stop offset="1" stop-color="#b9501a"/>
+    </linearGradient>
+    <linearGradient id="blade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.5" stop-color="#d5dbe4"/>
+      <stop offset="1" stop-color="#8f99a8"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd27a"/>
+      <stop offset="1" stop-color="#e08a1e"/>
+    </linearGradient>
+    <linearGradient id="gemL" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#9ff5ea"/>
+      <stop offset="1" stop-color="#25b9aa"/>
+    </linearGradient>
+    <linearGradient id="gemR" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3cc9b9"/>
+      <stop offset="1" stop-color="#0f6f7a"/>
+    </linearGradient>
+
+    <!-- один меч, остриём вверх -->
+    <g id="sword">
+      <polygon points="244,304 244,112 256,76 268,112 268,304" fill="url(#blade)"/>
+      <line x1="256" y1="96" x2="256" y2="298" stroke="#7d8796" stroke-width="3" stroke-linecap="round" opacity="0.7"/>
+      <rect x="212" y="302" width="88" height="16" rx="8" fill="url(#gold)"/>
+      <rect x="249" y="316" width="14" height="52" rx="6" fill="#7a3d12"/>
+      <circle cx="256" cy="376" r="12" fill="url(#gold)"/>
+    </g>
+  </defs>
+
+  <!-- основа -->
+  <circle cx="256" cy="256" r="256" fill="#110e1f"/>
+  <circle cx="256" cy="256" r="244" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="232" fill="none" stroke="url(#ring)" stroke-width="14"/>
+  <circle cx="256" cy="256" r="208" fill="none" stroke="#e67e22" stroke-width="3" stroke-dasharray="4 14" stroke-linecap="round" opacity="0.55"/>
+
+  <!-- мечи -->
+  <use href="#sword" transform="rotate(45 256 256)"/>
+  <use href="#sword" transform="rotate(-45 256 256)"/>
+
+  <!-- кристалл в центре -->
+  <g>
+    <polygon points="256,206 296,248 256,310 216,248" fill="url(#gemR)" stroke="#0b3d44" stroke-width="3" stroke-linejoin="round"/>
+    <polygon points="256,206 216,248 256,248" fill="url(#gemL)"/>
+    <polygon points="256,248 296,248 256,310" fill="#0f6f7a" opacity="0.55"/>
+    <polyline points="216,248 296,248" fill="none" stroke="#d9fffa" stroke-width="2" opacity="0.7"/>
+    <polygon points="238,226 250,214 254,224 244,236" fill="#ffffff" opacity="0.75"/>
+  </g>
+
+  <!-- три точки: 3 на 3 -->
+  <circle cx="226" cy="432" r="7" fill="#ffb347"/>
+  <circle cx="256" cy="436" r="9" fill="#ffb347"/>
+  <circle cx="286" cy="432" r="7" fill="#ffb347"/>
+</svg>
