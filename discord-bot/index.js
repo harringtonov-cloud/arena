@@ -14,6 +14,8 @@ const LFG_CHANNEL = '🔎｜поиск-игры';
 const ROLES_CHANNEL = '🎭｜роли';
 const NEWS_ROLE = '📢 Новости';
 const BUG_CHANNEL = '🐞｜баги';
+const LOG_CHANNEL = '📋｜модлог';
+const MOD_ROLE = '🛡 Модератор';
 const BUG_REWARD = 500; // кристаллов за найденный баг
 
 // Роли, которые игрок выбирает сам (меню в канале «роли»)
@@ -55,6 +57,41 @@ const commands = [
     .addStringOption(o => o.setName('заголовок').setDescription('Заголовок новости').setRequired(true))
     .addStringOption(o => o.setName('текст').setDescription('Текст новости (\\n — перенос строки)').setRequired(true))
     .addBooleanOption(o => o.setName('пинг').setDescription('Позвать всех с ролью «Новости»').setRequired(false)),
+  new SlashCommandBuilder()
+    .setName('arena-ban').setDescription('Забанить игрока на сервере')
+    .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
+    .addUserOption(o => o.setName('игрок').setDescription('Кого забанить').setRequired(true))
+    .addStringOption(o => o.setName('причина').setDescription('Причина').setRequired(false))
+    .addBooleanOption(o => o.setName('удалить-сообщения').setDescription('Удалить его сообщения за последние сутки').setRequired(false)),
+  new SlashCommandBuilder()
+    .setName('arena-unban').setDescription('Разбанить игрока')
+    .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
+    .addStringOption(o => o.setName('id').setDescription('ID пользователя (Настройки сервера → Баны)').setRequired(true))
+    .addStringOption(o => o.setName('причина').setDescription('Причина').setRequired(false)),
+  new SlashCommandBuilder()
+    .setName('arena-kick').setDescription('Выгнать игрока с сервера (может вернуться по ссылке)')
+    .setDefaultMemberPermissions(PermissionFlagsBits.KickMembers)
+    .addUserOption(o => o.setName('игрок').setDescription('Кого выгнать').setRequired(true))
+    .addStringOption(o => o.setName('причина').setDescription('Причина').setRequired(false)),
+  new SlashCommandBuilder()
+    .setName('arena-mute').setDescription('Заглушить игрока (не может писать и говорить)')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
+    .addUserOption(o => o.setName('игрок').setDescription('Кого заглушить').setRequired(true))
+    .addIntegerOption(o => o.setName('минуты').setDescription('На сколько минут (до 40320 = 28 дней)').setMinValue(1).setMaxValue(40320).setRequired(true))
+    .addStringOption(o => o.setName('причина').setDescription('Причина').setRequired(false)),
+  new SlashCommandBuilder()
+    .setName('arena-unmute').setDescription('Снять мут')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
+    .addUserOption(o => o.setName('игрок').setDescription('С кого снять мут').setRequired(true)),
+  new SlashCommandBuilder()
+    .setName('arena-warn').setDescription('Выдать предупреждение (игроку придёт сообщение, запись попадёт в модлог)')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
+    .addUserOption(o => o.setName('игрок').setDescription('Кому').setRequired(true))
+    .addStringOption(o => o.setName('причина').setDescription('За что').setRequired(true)),
+  new SlashCommandBuilder()
+    .setName('arena-clear').setDescription('Удалить последние сообщения в этом канале')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
+    .addIntegerOption(o => o.setName('количество').setDescription('Сколько сообщений (1–100, не старше 14 дней)').setMinValue(1).setMaxValue(100).setRequired(true)),
 ].map(c => c.toJSON());
 
 // Структура сервера. ro = только чтение (писать может только админ/бот), topic = описание канала.
@@ -102,6 +139,13 @@ const LAYOUT = [
       { name: '💡｜предложения', topic: 'Идеи для игры и сервера' },
       { name: '🐞｜баги', topic: 'Нашёл ошибку? Опиши, что случилось и на каком устройстве' },
       { name: '🙋｜помощь', topic: 'Вопросы по игре и серверу' },
+    ],
+  },
+  {
+    name: '🛡 МОДЕРАЦИЯ',
+    channels: [
+      { name: LOG_CHANNEL, staff: true, topic: 'Журнал банов, мутов и предупреждений (виден только модераторам)' },
+      { name: '🛡｜чат-модераторов', staff: true, topic: 'Закрытый чат модераторов' },
     ],
   },
   {
@@ -166,10 +210,23 @@ async function setupGuild(guild) {
   }
   await guild.roles.fetch();
   const role = guild.roles.cache.find(r => r.name === ROLE_NAME);
+  const modRole = guild.roles.cache.find(r => r.name === MOD_ROLE);
+  if (modRole) {
+    await modRole.setPermissions(modRole.permissions.add(
+      PermissionFlagsBits.KickMembers, PermissionFlagsBits.BanMembers,
+      PermissionFlagsBits.ModerateMembers, PermissionFlagsBits.ManageMessages,
+    )).catch(() => {});
+  }
 
   const botAllow = { id: me, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ManageChannels] };
   const readOnly = [
     { id: everyone, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory], deny: [PermissionFlagsBits.SendMessages] },
+    botAllow,
+  ];
+
+  const staffOnly = [
+    { id: everyone, deny: [PermissionFlagsBits.ViewChannel] },
+    ...(modRole ? [{ id: modRole.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }] : []),
     botAllow,
   ];
 
@@ -182,7 +239,7 @@ async function setupGuild(guild) {
       if (ch.voice) {
         byName[ch.name] = await ensureChannel(guild, ch.name, ChannelType.GuildVoice, category.id, [], ch.limit ? { userLimit: ch.limit } : {});
       } else {
-        byName[ch.name] = await ensureChannel(guild, ch.name, ChannelType.GuildText, category.id, ch.ro ? readOnly : [], ch.topic ? { topic: ch.topic } : {});
+        byName[ch.name] = await ensureChannel(guild, ch.name, ChannelType.GuildText, category.id, ch.staff ? staffOnly : ch.ro ? readOnly : [], ch.topic ? { topic: ch.topic } : {});
       }
       if (guild.channels.cache.size > before) created++;
     }
@@ -312,6 +369,100 @@ async function setupGuild(guild) {
   return { created, role, welcome, rules, lfg };
 }
 
+// ---------- Модерация ----------
+function canModerate(i, member) {
+  if (!member) return true; // игрока нет на сервере (для бана по упоминанию)
+  if (member.id === i.user.id) return 'Нельзя применить команду к себе.';
+  if (member.user.bot) return 'Нельзя применить команду к боту.';
+  if (member.id === i.guild.ownerId) return 'Нельзя применить команду к владельцу сервера.';
+  if (i.user.id !== i.guild.ownerId && member.roles.highest.position >= i.member.roles.highest.position) {
+    return 'Роль этого игрока не ниже твоей.';
+  }
+  return true;
+}
+
+async function modLog(guild, embed) {
+  const ch = guild.channels.cache.find(c => c.name === LOG_CHANNEL && c.type === ChannelType.GuildText);
+  if (ch) await ch.send({ embeds: [embed], allowedMentions: { parse: [] } }).catch(() => {});
+}
+
+function dm(user, text) {
+  return user.send(text).then(() => true).catch(() => false);
+}
+
+async function handleMod(i) {
+  const cmd = i.commandName;
+  const reason = i.options.getString('причина') || 'не указана';
+  const logEmbed = (title, color, target, extra = []) => new EmbedBuilder()
+    .setColor(color).setTitle(title).setTimestamp()
+    .addFields({ name: 'Игрок', value: `${target} (${target.id})`, inline: true }, { name: 'Модератор', value: `${i.user}`, inline: true }, ...extra);
+
+  if (cmd === 'arena-clear') {
+    const n = i.options.getInteger('количество');
+    await i.deferReply({ ephemeral: true });
+    const deleted = await i.channel.bulkDelete(n, true);
+    await modLog(i.guild, new EmbedBuilder().setColor(0x95a5a6).setTitle('🧹 Очистка чата').setTimestamp()
+      .addFields({ name: 'Канал', value: `${i.channel}`, inline: true }, { name: 'Удалено', value: String(deleted.size), inline: true }, { name: 'Модератор', value: `${i.user}`, inline: true }));
+    return i.editReply(`Удалено сообщений: ${deleted.size}. Старше 14 дней Discord удалить не позволяет.`);
+  }
+
+  if (cmd === 'arena-unban') {
+    const id = i.options.getString('id').trim();
+    if (!/^\d{15,25}$/.test(id)) return i.reply({ content: 'Нужен числовой ID пользователя.', ephemeral: true });
+    await i.deferReply({ ephemeral: true });
+    const ban = await i.guild.bans.fetch(id).catch(() => null);
+    if (!ban) return i.editReply('Этот пользователь не в списке банов.');
+    await i.guild.bans.remove(id, `${i.user.tag}: ${reason}`);
+    await modLog(i.guild, logEmbed('♻️ Разбан', 0x2ecc71, ban.user, [{ name: 'Причина', value: reason }]));
+    return i.editReply(`Разбанен: ${ban.user.tag}`);
+  }
+
+  const user = i.options.getUser('игрок');
+  const member = i.options.getMember('игрок');
+  const check = canModerate(i, member);
+  if (check !== true) return i.reply({ content: check, ephemeral: true });
+  await i.deferReply({ ephemeral: true });
+
+  if (cmd === 'arena-ban') {
+    if (member && !member.bannable) return i.editReply('У бота нет прав забанить этого игрока: подними роль бота выше.');
+    await dm(user, `Ты забанен на сервере «${i.guild.name}». Причина: ${reason}`);
+    await i.guild.members.ban(user, { reason: `${i.user.tag}: ${reason}`, deleteMessageSeconds: i.options.getBoolean('удалить-сообщения') ? 86400 : 0 });
+    await modLog(i.guild, logEmbed('🔨 Бан', 0xe74c3c, user, [{ name: 'Причина', value: reason }]));
+    return i.editReply(`Забанен: ${user.tag}`);
+  }
+  if (cmd === 'arena-kick') {
+    if (!member) return i.editReply('Этого игрока нет на сервере.');
+    if (!member.kickable) return i.editReply('У бота нет прав выгнать этого игрока: подними роль бота выше.');
+    await dm(user, `Тебя выгнали с сервера «${i.guild.name}». Причина: ${reason}`);
+    await member.kick(`${i.user.tag}: ${reason}`);
+    await modLog(i.guild, logEmbed('👢 Кик', 0xe67e22, user, [{ name: 'Причина', value: reason }]));
+    return i.editReply(`Выгнан: ${user.tag}`);
+  }
+  if (cmd === 'arena-mute') {
+    if (!member) return i.editReply('Этого игрока нет на сервере.');
+    if (!member.moderatable) return i.editReply('У бота нет прав заглушить этого игрока: подними роль бота выше.');
+    const min = i.options.getInteger('минуты');
+    await member.timeout(min * 60 * 1000, `${i.user.tag}: ${reason}`);
+    await dm(user, `Тебя заглушили на сервере «${i.guild.name}» на ${min} мин. Причина: ${reason}`);
+    await modLog(i.guild, logEmbed('🔇 Мут', 0xf1c40f, user, [{ name: 'Срок', value: `${min} мин`, inline: true }, { name: 'Причина', value: reason }]));
+    return i.editReply(`Заглушен на ${min} мин: ${user.tag}`);
+  }
+  if (cmd === 'arena-unmute') {
+    if (!member) return i.editReply('Этого игрока нет на сервере.');
+    if (!member.moderatable) return i.editReply('У бота нет прав снять мут: подними роль бота выше.');
+    await member.timeout(null, `${i.user.tag}: снят мут`);
+    await modLog(i.guild, logEmbed('🔊 Размут', 0x2ecc71, user));
+    return i.editReply(`Мут снят: ${user.tag}`);
+  }
+  if (cmd === 'arena-warn') {
+    const sent = await dm(user, `⚠️ Предупреждение на сервере «${i.guild.name}». Причина: ${reason}\nСледующее нарушение может закончиться мутом или баном.`);
+    await modLog(i.guild, logEmbed('⚠️ Предупреждение', 0xf39c12, user, [{ name: 'Причина', value: reason }, { name: 'Личное сообщение', value: sent ? 'доставлено' : 'не доставлено (закрыты ЛС)' }]));
+    return i.editReply(`Предупреждение выдано: ${user.tag}${sent ? '' : ' (личные сообщения закрыты, запись есть в модлоге)'}`);
+  }
+}
+
+const MOD_COMMANDS = new Set(['arena-ban', 'arena-unban', 'arena-kick', 'arena-mute', 'arena-unmute', 'arena-warn', 'arena-clear']);
+
 client.once('clientReady', async () => {
   console.log('Бот запущен как', client.user.tag);
   for (const g of client.guilds.cache.values()) await registerCommands(g);
@@ -325,6 +476,7 @@ client.on('interactionCreate', async (i) => {
       const r = await setupGuild(i.guild);
       return i.editReply(`Готово ✅ Новых каналов: ${r.created}\nНачало: ${r.welcome}\nПравила: ${r.rules}\nПоиск игры: ${r.lfg}\nРоль: ${r.role}`);
     }
+    if (i.isChatInputCommand() && MOD_COMMANDS.has(i.commandName)) return handleMod(i);
     if (i.isChatInputCommand() && i.commandName === 'arena-lfg') {
       const role = i.guild.roles.cache.find(r => r.name === ROLE_NAME);
       if (!role) return i.reply({ content: 'Сначала администратор должен запустить /arena-setup', ephemeral: true });
