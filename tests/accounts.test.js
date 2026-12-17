@@ -44,6 +44,14 @@ const ACC = require('../accounts')({ dir: tmp, priceOf: () => 0, keys: () => ['t
   assert(s.sl && s.sl.t === 3 && !s.sl.c, 'сезонная награда ждёт'); assert.equal(s.rp, 250, 'очки сгорели наполовину'); assert.equal(s.cry, 0);
   s.sea = '2020-02'; await ACC.me(c.token);
   assert.equal(s.cry, 900, 'старая награда начислена сама (3 ранга × 300)'); assert(s.sl.s === '2020-02' && !s.sl.c, 'новая награда ждёт');
+  // колесо удачи: раз в сутки, приз начисляет сервер
+  const w = await ACC.auth('reg', 'Колесо', 'secret6'), ws = (await ACC.get(ACC.keyOf('Колесо'))).save; ws.cry = 0;
+  assert.equal((await ACC.me(w.token)).acc.save.cry, 0); assert.equal((await ACC.get(ACC.keyOf('Колесо'))).save.wh, undefined);
+  const w1 = await ACC.wheel(w.token); assert(w1.save && w1.i >= 0 && w1.i < 8, 'крутится');
+  assert(w1.hero ? ws.own.includes(w1.hero) : ws.cry === w1.gain && w1.gain > 0, 'приз начислен');
+  assert((await ACC.wheel(w.token)).err, 'второй раз за день нельзя'); assert.equal(w1.save.ev.wh.can, false, 'клиент видит, что попытка использована');
+  ws.wh = { d: '2020-01-01' }; assert((await ACC.wheel(w.token)).save, 'на следующий день снова можно');
+  assert((await ACC.wheel('bad')).err, 'без входа нельзя');
   // удаление аккаунта: нужен пароль; имя остаётся занятым, войти нельзя
   const d = await ACC.auth('reg', 'Удалить', 'secret4'); assert(d.token);
   assert.equal((await ACC.deleteAcc(d.token, 'wrongpass')).err, 'Пароль неверный'); assert((await ACC.me(d.token)), 'после неверного пароля аккаунт цел');

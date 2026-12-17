@@ -97,7 +97,7 @@ module.exports = function (cfg) {
   function bproll(s) { const m = dayOf().slice(0, 7); if (!s.bp || s.bp.s !== m) s.bp = { s: m, xp: 0, c: [] }; return s.bp; }
   function bpAdd(s, win) { const b = bproll(s); b.xp = Math.min(3000, b.xp + (win ? 50 : 25)); }
   function qroll(s) { const d = dayOf(); if (!s.q || s.q.d !== d) s.q = { d: d, g: 0, w: 0, c: [0, 0, 0] }; return s.q; }
-  function evOf(s) { const q = qroll(s), dl = s.dl || {}, today = dayOf(), nextS = dl.d === today ? dl.s : (dl.d === dayOf(0, -1) ? (dl.s | 0) + 1 : 1); return { wk: weekend(), login: { can: dl.d !== today, day: ((nextS - 1) % 7) + 1, streak: dl.d === today ? dl.s : (dl.d === dayOf(0, -1) ? dl.s : 0), rw: LOGIN }, q: { g: q.g, w: q.w, c: q.c, list: QUESTS } }; }
+  function evOf(s) { const q = qroll(s), dl = s.dl || {}, today = dayOf(), nextS = dl.d === today ? dl.s : (dl.d === dayOf(0, -1) ? (dl.s | 0) + 1 : 1); return { wk: weekend(), wh: { can: !(s.wh && s.wh.d === today) }, login: { can: dl.d !== today, day: ((nextS - 1) % 7) + 1, streak: dl.d === today ? dl.s : (dl.d === dayOf(0, -1) ? dl.s : 0), rw: LOGIN }, q: { g: q.g, w: q.w, c: q.c, list: QUESTS } }; }
   function dealKeys() {
     const all = cfg.keys().filter(k => k !== 'tarn'), d = dayOf(); let x = 7; for (const c of d) x = (x * 31 + c.charCodeAt(0)) % 2147483647;
     const out = []; while (out.length < 4) { x = (x * 48271) % 2147483647; const k = all[x % all.length]; if (!out.includes(k)) out.push(k); } return out;
@@ -254,6 +254,16 @@ module.exports = function (cfg) {
     } else return { err: 'Нет такой награды' };
     await put(m.key, m.acc); return { save: pub(m.acc) };
   }
+  /* колесо удачи: раз в сутки, приз выбирает сервер */
+  const WHEEL = [[50, 20], [100, 20], [150, 15], [75, 15], [200, 12], [300, 8], [500, 6], [0, 4]];
+  async function wheel(tok) {
+    const m = await me(tok); if (!m) return { err: 'auth' }; const s = m.acc.save, today = dayOf();
+    if (s.wh && s.wh.d === today) return { err: 'Сегодня уже крутили. Завтра новая попытка' };
+    let r = Math.random() * 100, i = 0; for (; i < WHEEL.length - 1; i++) { if (r < WHEEL[i][1]) break; r -= WHEEL[i][1]; }
+    let hero = null, gain = WHEEL[i][0];
+    if (!gain) { const left = cfg.keys().filter(k => k !== 'tarn' && !(s.own || []).includes(k)); if (left.length) { hero = left[Math.floor(Math.random() * left.length)]; s.own.push(hero); } else gain = 1000; }
+    s.cry += gain; s.wh = { d: today }; await put(m.key, m.acc); return { save: pub(m.acc), i: i, gain: gain, hero: hero };
+  }
   async function penalty(key) { const a = await get(key); if (!a) return; a.save.rp = Math.max(0, (a.save.rp | 0) - 20); await put(key, a); }
   let topC = { at: 0, v: [] };
   async function top() {
@@ -262,5 +272,5 @@ module.exports = function (cfg) {
     topC = { at: Date.now(), v: L.filter(x => x.data && x.data.save && x.data.disp && (x.data.save.rp | 0) > 0).map(x => ({ n: x.data.disp, rp: x.data.save.rp | 0, w: x.data.save.wins | 0 })).sort((a, b) => b.rp - a.rp).slice(0, 20) };
     return topC.v;
   }
-  return { like, changePass, deleteAcc, ach, seasonClaim, tourney, tourneyClaim, pass, skin, talent, emblem, chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
+  return { wheel, like, changePass, deleteAcc, ach, seasonClaim, tourney, tourneyClaim, pass, skin, talent, emblem, chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
 };
