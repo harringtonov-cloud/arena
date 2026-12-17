@@ -7,7 +7,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'arena-ui-'));
 for (const f of ['server.js', 'accounts.js', 'social.js']) fs.copyFileSync(path.join(__dirname, '..', f), path.join(tmp, f));
 fs.cpSync(path.join(__dirname, '..', 'public'), path.join(tmp, 'public'), { recursive: true });
 fs.symlinkSync(path.join(__dirname, '..', 'node_modules'), path.join(tmp, 'node_modules'));
-const srv = spawn('node', ['server.js'], { cwd: tmp, env: { ...process.env, PORT: String(PORT), DRAFT_MS: '1000' }, stdio: 'inherit' });
+const srv = spawn('node', ['server.js'], { cwd: tmp, env: { ...process.env, FOUNDERS_LIMIT: '0', PORT: String(PORT), DRAFT_MS: '1000' }, stdio: 'inherit' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const errors = [];
 

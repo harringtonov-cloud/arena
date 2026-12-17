@@ -144,7 +144,30 @@ module.exports = function (cfg) {
   }
   const pub = a => ({ lk: a.save.likes | 0, ms: a.save.hs || {}, av: achVals(a.save), ac: a.save.ac || [], sl: a.save.sl && !a.save.sl.c && a.save.sl.t ? { s: a.save.sl.s, rw: a.save.sl.t * 300 } : null, bp: (() => { const b = bproll(a.save); return { xp: b.xp, c: b.c, s: b.s }; })(), skins: a.save.skins || [], skin: a.save.skin == null ? -1 : a.save.skin, tal: a.save.tal || null, emb: a.save.emb || null, deals: dealKeys(), ev: evOf(a.save), cry: a.save.cry, own: ['tarn'].concat((a.save.own || []).filter(k => k !== 'tarn' && cfg.priceOf(k) != null)), games: a.save.games, wins: a.save.wins, rp: Math.max(0, a.save.rp | 0), hist: Array.isArray(a.save.hist) ? a.save.hist : [] });
 
-  async function auth(mode, name, pass) {
+  /* Бонус первым игрокам: первые FOUNDERS зарегистрированных аккаунтов получают FOUNDER_BONUS кристаллов.
+     Счётчик лежит в записи 'meta/founders' (символ / в имени игрока вырезается, занять эту запись нельзя).
+     Очередь fq нужна, чтобы два игрока, зарегистрировавшиеся одновременно, не получили один и тот же номер.
+     С одного адреса бонус дают не больше FOUNDER_PER_IP раз: иначе один человек скриптом заберёт все места. */
+  /* можно поменять в Environment на Render: FOUNDERS_LIMIT (сколько игроков, 0 = выключить) и FOUNDERS_BONUS (сколько кристаллов) */
+  const envN = (v, d) => { const n = parseInt(v, 10); return n >= 0 ? n : d; };
+  const FOUNDERS = envN(process.env.FOUNDERS_LIMIT, 150), FOUNDER_BONUS = envN(process.env.FOUNDERS_BONUS, 1000), FOUNDER_PER_IP = 2, FKEY = 'meta/founders';
+  let fq = Promise.resolve();
+  const ipHash = ip => crypto.createHmac('sha256', SECRET).update('ip|' + String(ip || '')).digest('hex').slice(0, 16);
+  function founderSlot(ip) {
+    const run = fq.then(async () => {
+      const m = (await get(FKEY)) || { n: 0, ips: [] }; m.ips = m.ips || [];
+      if (m.n >= FOUNDERS) return 0;
+      const h = ip ? ipHash(ip) : null;
+      if (h && m.ips.filter(x => x === h).length >= FOUNDER_PER_IP) return 0;
+      m.n++; if (h) m.ips.push(h);
+      await put(FKEY, m); return m.n;
+    });
+    fq = run.catch(() => {});
+    return run;
+  }
+  async function foundersLeft() { const m = (await get(FKEY)) || { n: 0 }; return Math.max(0, FOUNDERS - (m.n | 0)); }
+
+  async function auth(mode, name, pass, ip) {
     const key = keyOf(name);
     if (key.length < 3) return { err: 'Имя: от 3 до 14 символов' };
     if (String(pass || '').length < 6) return { err: 'Пароль: минимум 6 символов' };
@@ -154,7 +177,10 @@ module.exports = function (cfg) {
       const acc = { disp: cleanName(name), salt: salt, hash: hashPw(pass, salt), save: { cry: 0, own: ['tarn'], games: 0, wins: 0 }, last: 0, created: Date.now() };
       if (useSb) { if (!(await sbPut(key, acc, true))) return { err: 'Такое имя уже занято' }; cache.set(key, acc); }
       else { if (await get(key)) return { err: 'Такое имя уже занято' }; await put(key, acc); }
-      return { token: sign(key, 0), name: acc.disp, save: pub(acc) };
+      let fd = 0;
+      try { fd = await founderSlot(ip); if (fd) { acc.save.cry += FOUNDER_BONUS; acc.save.fd = fd; await put(key, acc); } }
+      catch (e) { fd = 0; console.log('бонус первым игрокам не выдан:', e.message); }
+      return { token: sign(key, 0), name: acc.disp, save: pub(acc), founder: fd || 0, bonus: fd ? FOUNDER_BONUS : 0 };
     }
     const acc = await get(key);
     if (!acc || !acc.salt || !acc.hash) return { err: 'Неверное имя или пароль' };
@@ -262,5 +288,5 @@ module.exports = function (cfg) {
     topC = { at: Date.now(), v: L.filter(x => x.data && x.data.save && x.data.disp && (x.data.save.rp | 0) > 0).map(x => ({ n: x.data.disp, rp: x.data.save.rp | 0, w: x.data.save.wins | 0 })).sort((a, b) => b.rp - a.rp).slice(0, 20) };
     return topC.v;
   }
-  return { like, changePass, deleteAcc, ach, seasonClaim, tourney, tourneyClaim, pass, skin, talent, emblem, chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
+  return { foundersLeft, FOUNDERS, FOUNDER_BONUS, like, changePass, deleteAcc, ach, seasonClaim, tourney, tourneyClaim, pass, skin, talent, emblem, chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
 };

@@ -6,6 +6,22 @@ delete process.env.SUPABASE_URL; delete process.env.SUPABASE_KEY;
 const ACC = require('../accounts')({ dir: tmp, priceOf: () => 0, keys: () => ['tarn', 'a', 'b', 'c', 'd', 'e'] });
 
 (async () => {
+  // бонус первым 150 игрокам: 1000 кристаллов, места считаются без пропусков, с одного адреса не больше двух
+  {
+    const f1 = await ACC.auth('reg', 'Первый', 'secret1', '1.1.1.1'); assert.equal(f1.founder, 1, 'первый игрок — №1'); assert.equal(f1.bonus, 1000);
+    assert.equal((await ACC.get(ACC.keyOf('Первый'))).save.cry, 1000, 'кристаллы начислены в аккаунт');
+    assert.equal((await ACC.auth('login', 'Первый', 'secret1', '1.1.1.1')).founder, undefined, 'при входе бонус не повторяется');
+    const f2 = await ACC.auth('reg', 'Второй', 'secret1', '1.1.1.1'); assert.equal(f2.founder, 2, 'второй с того же адреса ещё получает');
+    const f3 = await ACC.auth('reg', 'Третий', 'secret1', '1.1.1.1'); assert.equal(f3.founder, 0, 'третий с одного адреса бонуса не получает'); assert.equal(f3.save.cry | 0, 0);
+    assert.equal((await ACC.auth('reg', 'Первый', 'secret9', '2.2.2.2')).err, 'Такое имя уже занято'); assert.equal(await ACC.foundersLeft(), 148, 'занятое имя место не тратит');
+    const par = await Promise.all([1, 2, 3, 4, 5].map(i => ACC.auth('reg', 'Гонка' + i, 'secret1', '9.9.' + i + '.1')));
+    assert.deepEqual(par.map(x => x.founder).sort(), [3, 4, 5, 6, 7], 'одновременные регистрации получают разные номера');
+    for (let i = 0; i < 143; i++) await ACC.auth('reg', 'Игрок' + i, 'secret1', '10.0.' + Math.floor(i / 2) + '.' + i);
+    assert.equal(await ACC.foundersLeft(), 0, 'места закончились');
+    const late = await ACC.auth('reg', 'Опоздал', 'secret1', '3.3.3.3'); assert.equal(late.founder, 0, 'после 150 бонуса нет'); assert.equal((await ACC.get(ACC.keyOf('Опоздал'))).save.cry | 0, 0);
+    assert((await ACC.auth('reg', 'meta/founders', 'secret1', '4.4.4.4')).token, 'имя со слэшем становится обычным именем'); assert.equal((await ACC.get('meta/founders')).n, 150, 'запись счётчика занять нельзя: слэш вырезается');
+  }
+
   // смена пароля
   const a = await ACC.auth('reg', 'Тест', 'secret1'); assert(a.token, 'регистрация');
   assert.equal((await ACC.changePass(a.token, 'wrong', 'newpass1')).err, 'Старый пароль неверный');

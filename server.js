@@ -204,9 +204,10 @@ const bearer = req => String(req.headers.authorization || '').replace(/^Bearer /
 const wrap = f => (req, res) => Promise.resolve(f(req, res)).catch(e => { console.log('api', e.message); res.status(500).json({ err: 'Ошибка сервера, попробуйте ещё раз' }); });
 app.post('/api/auth', wrap(async (req, res) => {
   if (limited(req, 20)) return res.status(429).json({ err: 'Слишком много попыток, подождите минуту' });
-  const b = req.body || {}; res.json(await ACC.auth(b.mode === 'reg' ? 'reg' : 'login', b.name, b.pass));
+  const b = req.body || {}; res.json(await ACC.auth(b.mode === 'reg' ? 'reg' : 'login', b.name, b.pass, ipOf(req)));
 }));
 app.get('/api/me', wrap(async (req, res) => { const m = await ACC.me(bearer(req)); res.json(m ? { save: ACC.pub(m.acc), name: m.acc.disp } : { err: 'auth' }); }));
+app.get('/api/founders', wrap(async (req, res) => res.json({ left: await ACC.foundersLeft(), total: ACC.FOUNDERS, bonus: ACC.FOUNDER_BONUS })));
 app.get('/api/top', wrap(async (req, res) => res.json({ top: await ACC.top() })));
 app.get('/api/social', wrap(async (req, res) => limited(req, 40) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await SOC.get(bearer(req)))));
 app.post('/api/friend', wrap(async (req, res) => { if (limited(req, 40)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await SOC.act(bearer(req), String(b.op), b.name)); }));
