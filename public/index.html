@@ -3195,6 +3195,23 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         evOv = ov; home.appendChild(ov);
       }
       var evOv = null;
+      function raidCard() {
+        var box = h('div', { class: 'card', style: 'margin-bottom:8px;border-color:#e8785a' }, h('b', {}, '🐉 Босс недели'), h('div', { class: 'note-p' }, 'Загрузка…'));
+        function paint(d) {
+          if (!d || d.err) { box.replaceChildren(h('b', {}, '🐉 Босс недели'), h('div', { class: 'note-p' }, (d && d.err) || 'Ошибка')); return; }
+          var pc = Math.round(d.dmg / d.max * 100), tiers = d.tiers.map(function (t, i) { var got = d.me.c[i], can = d.me.d >= t[0];
+            return h('button', { class: 'btn' + (can && !got ? ' primary' : ''), style: 'height:34px;padding:0 10px;opacity:' + (got ? .45 : can ? 1 : .55), onclick: function () { if (can && !got) claim('t' + i); } }, got ? '✓ ' + t[0] : t[0] + ' урона → ' + t[1] + ' 💎'); });
+          var winOk = d.dead && d.me.d >= d.min && !d.me.k;
+          box.replaceChildren(h('b', {}, '🐉 Босс недели: ' + d.em + ' ' + d.boss),
+            h('div', { style: 'height:16px;border-radius:8px;background:#3a1d1d;margin:8px 0 4px;overflow:hidden' }, h('div', { style: 'height:100%;width:' + pc + '%;background:linear-gradient(90deg,#ff8a50,#e04040)' })),
+            h('div', { class: 'note-p', style: 'margin:0 0 6px' }, d.dead ? 'Босс повержен! Бои с ботами и онлайн-бои (победа и поражение) наносят урон. Игроков: ' + d.n : 'Урон боссу: ' + d.dmg + ' / ' + d.max + ' (' + pc + '%) · игроков ' + d.n + '. Любой бой наносит урон.'),
+            h('div', { class: 'note-p', style: 'margin:0 0 6px' }, 'Ваш урон: ' + d.me.d),
+            h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, tiers, h('button', { class: 'btn' + (winOk ? ' primary' : ''), style: 'height:34px;padding:0 10px;opacity:' + (winOk ? 1 : .55), onclick: function () { if (winOk) claim('win'); } }, d.me.k ? '✓ Награда за победу' : '🏆 Босс повержен → ' + d.win + ' 💎 (от ' + d.min + ' урона)')));
+        }
+        function claim(id) { api('/api/raid', { id: id }, function (d) { if (d.save) { setSave(d.save); paint(d.r); } else paint({ err: d.err }); }); }
+        api('/api/raid', null, paint);
+        return box;
+      }
       function wheelCard(W) {
         var SEG = ['50 💎', '100 💎', '150 💎', '75 💎', '200 💎', '300 💎', '500 💎', '🦸 Герой'], COL = ['#2f6fb5', '#8a4fc4', '#2f9d6a', '#c4783a', '#b5453f', '#3a8fa8', '#c4a23a', '#d94fa0'];
         var stops = COL.map(function (c, i) { return c + ' ' + i * 45 + 'deg ' + (i + 1) * 45 + 'deg'; }).join(',');
@@ -3221,6 +3238,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
           h('div', { style: 'display:flex;justify-content:space-between;align-items:center' }, h('b', { style: 'font-size:20px' }, '🎉 Ивенты'), h('button', { style: 'background:none;border:0;color:#fff;font-size:28px', onclick: function () { pickView(); } }, '✕')),
           E.wk ? h('div', { class: 'card', style: 'margin:8px 0;border-color:#e8c25a' }, h('b', {}, '🔥 Выходные: ×2 кристаллов'), h('div', { class: 'note-p', style: 'margin:2px 0 0' }, 'В субботу и воскресенье награда за бои вдвое больше.')) : h('div', { class: 'card', style: 'margin:8px 0' }, h('b', {}, '🔥 Выходные ×2'), h('div', { class: 'note-p', style: 'margin:2px 0 0' }, 'Каждую субботу и воскресенье награда за бои удваивается.')),
           E.hd && HEROES[E.hd] ? h('div', { class: 'card', style: 'margin:8px 0;border-color:#ffd966;display:flex;align-items:center;gap:10px' }, portrait(E.hd), h('div', {}, h('b', {}, '⭐ Герой дня: ' + HEROES[E.hd].n), h('div', { class: 'note-p', style: 'margin:2px 0 0' }, 'Бой за него до полуночи даёт +50% кристаллов. Выходные ×2 складываются.'))) : null,
+          AUTH ? raidCard() : null,
           wheelCard(E.wh || { can: false }),
           h('div', { class: 'card', style: 'margin-bottom:8px' }, h('b', {}, '📅 Награда за вход (7 дней)'),
             h('div', { style: 'display:flex;gap:6px;margin:8px 0;flex-wrap:wrap' }, (L.rw || []).map(function (r, i) { var cur = i + 1 === L.day; return h('div', { style: 'min-width:62px;text-align:center;padding:6px 4px;border-radius:10px;border:1px solid ' + (cur ? '#e8c25a' : '#456') + ';background:' + (cur ? '#3b5a8f' : 'rgba(255,255,255,.05)') }, h('div', { style: 'font-size:11px;opacity:.7' }, 'День ' + (i + 1)), h('div', { style: 'font-weight:700' }, '💎 ' + r)); })),

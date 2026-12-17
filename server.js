@@ -280,6 +280,8 @@ app.get('/api/active', wrap(async (req, res) => { const m = await ACC.me(bearer(
 app.post('/api/season', wrap(async (req, res) => limited(req, 20) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await ACC.seasonClaim(bearer(req)))));
 app.post('/api/ach', wrap(async (req, res) => limited(req, 40) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await ACC.ach(bearer(req), String((req.body || {}).id || '')))));
 app.post('/api/wheel', wrap(async (req, res) => limited(req, 20) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await ACC.wheel(bearer(req)))));
+app.get('/api/raid', wrap(async (req, res) => limited(req, 40) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await ACC.raidView(bearer(req)))));
+app.post('/api/raid', wrap(async (req, res) => limited(req, 30) ? res.status(429).json({ err: 'Слишком часто' }) : res.json(await ACC.raidClaim(bearer(req), String((req.body || {}).id || '')))));
 app.post('/api/passwd', wrap(async (req, res) => { if (limited(req, 10)) return res.status(429).json({ err: 'Слишком часто' }); const b = req.body || {}; res.json(await ACC.changePass(bearer(req), b.old, b.pass)); }));
 app.post('/api/delete', wrap(async (req, res) => {
   if (limited(req, 5)) return res.status(429).json({ err: 'Слишком часто' });

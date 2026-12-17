@@ -261,13 +261,13 @@ module.exports = function (cfg) {
     /* сумму называет клиент, поэтому за сутки с ботов можно получить не больше BOT_DAY_CAP (без учёта выходных) */
     const today = dayOf(); if (!s.bd || s.bd.d !== today) s.bd = { d: today, g: 0 };
     const room = Math.max(0, BOT_DAY_CAP - s.bd.g), capped = gain > room; gain = Math.min(gain, room); s.bd.g += gain;
-    gain = Math.round(gain * dayMul(extra && extra.hero)); const q0 = qroll(s); q0.g++; if (win) q0.w++; bpAdd(s, win);
+    gain = Math.round(gain * dayMul(extra && extra.hero)); const rd = rdRoll(s), dmg = Math.max(30, gain); raidHit(dmg, !rd.d); rd.d += dmg; const q0 = qroll(s); q0.g++; if (win) q0.w++; bpAdd(s, win);
     s.cry += gain; s.games++; if (win) s.wins++; addHist(s, gain, win, extra); m.acc.last = now; await put(m.key, m.acc); return { save: pub(m.acc), gain: gain, capped: capped };
   }
   /* онлайн-бой: награду считает сервер */
   async function grant(key, gain, win, extra) {
     const a = await get(key); if (!a) return null;
-    gain = Math.round(gain * dayMul(extra && extra.hero)); const q0 = qroll(a.save); q0.g++; if (win) q0.w++; bpAdd(a.save, win); trRoll(a.save).p += win ? 10 : 2;
+    gain = Math.round(gain * dayMul(extra && extra.hero)); const rd = rdRoll(a.save), dmg = Math.max(30, gain); raidHit(dmg, !rd.d); rd.d += dmg; const q0 = qroll(a.save); q0.g++; if (win) q0.w++; bpAdd(a.save, win); trRoll(a.save).p += win ? 10 : 2;
     a.save.cry += gain; a.save.games++; if (win) a.save.wins++; if (extra && extra.rk) a.save.rp = Math.max(0, (a.save.rp | 0) + (win ? 25 : -15)); addHist(a.save, gain, win, extra); a.last = Date.now(); await put(key, a); return pub(a);
   }
   async function like(key) { const a = await get(key); if (!a) return; a.save.likes = Math.min(99999, (a.save.likes | 0) + 1); await put(key, a); }
@@ -293,6 +293,30 @@ module.exports = function (cfg) {
     if (!gain) { const left = cfg.keys().filter(k => k !== 'tarn' && !(s.own || []).includes(k)); if (left.length) { hero = left[Math.floor(Math.random() * left.length)]; s.own.push(hero); } else gain = 1000; }
     s.cry += gain; s.wh = { d: today }; await put(m.key, m.acc); return { save: pub(m.acc), i: i, gain: gain, hero: hero };
   }
+  /* босс недели: общий запас здоровья на всех, урон даёт каждый бой (по заработанным кристаллам, минимум 30) */
+  const RAID_HP = 60000, RAID_BOSS = [['Древний Голем', '🗿'], ['Король Теней', '👑'], ['Дракон Бездны', '🐉'], ['Ледяной Титан', '🧊']], RAID_TIERS = [[300, 100], [1000, 200], [3000, 400]], RAID_WIN = 500, RAID_MIN = 100;
+  const raidBoss = w => { let h = 3; for (const c of w) h = (h * 31 + c.charCodeAt(0)) >>> 0; return RAID_BOSS[h % RAID_BOSS.length]; };
+  const rdRoll = s => { const w = weekOf(); if (!s.rd || s.rd.w !== w) s.rd = { w: w, d: 0, c: [0, 0, 0], k: 0 }; return s.rd; };
+  let raidQ = Promise.resolve();
+  const raidKey = () => 'raid:' + weekOf();
+  async function raidGet() { const k = raidKey(); let g = await get(k); if (!g) { g = { raid: 1, w: weekOf(), dmg: 0, n: 0 }; } return g; }
+  function raidHit(dmg, first) {
+    raidQ = raidQ.then(async () => { const g = await raidGet(); g.dmg += dmg; if (first) g.n++; await put(raidKey(), g); }).catch(() => {});
+    return raidQ;
+  }
+  async function raidView(tok) {
+    const m = await me(tok); if (!m) return { err: 'auth' }; const r = rdRoll(m.acc.save), g = await raidGet(), b = raidBoss(g.w);
+    return { w: g.w, boss: b[0], em: b[1], max: RAID_HP, dmg: Math.min(g.dmg, RAID_HP), n: g.n, dead: g.dmg >= RAID_HP, me: { d: r.d, c: r.c, k: r.k }, tiers: RAID_TIERS, win: RAID_WIN, min: RAID_MIN };
+  }
+  async function raidClaim(tok, id) {
+    const m = await me(tok); if (!m) return { err: 'auth' }; const s = m.acc.save, r = rdRoll(s);
+    if (id === 'win') {
+      const g = await raidGet(); if (g.dmg < RAID_HP) return { err: 'Босс ещё жив' }; if (r.d < RAID_MIN) return { err: 'Нужно нанести хотя бы ' + RAID_MIN + ' урона' }; if (r.k) return { err: 'Уже получено' };
+      r.k = 1; s.cry += RAID_WIN;
+    } else if (/^t[0-2]$/.test(id)) { const i = +id[1]; if (r.c[i]) return { err: 'Уже получено' }; if (r.d < RAID_TIERS[i][0]) return { err: 'Мало урона' }; r.c[i] = 1; s.cry += RAID_TIERS[i][1]; }
+    else return { err: 'Нет такой награды' };
+    await put(m.key, m.acc); return { save: pub(m.acc), r: await raidView(tok) };
+  }
   async function penalty(key) { const a = await get(key); if (!a) return; a.save.rp = Math.max(0, (a.save.rp | 0) - 20); await put(key, a); }
   let topC = { at: 0, v: [] };
   async function top() {
@@ -301,5 +325,5 @@ module.exports = function (cfg) {
     topC = { at: Date.now(), v: L.filter(x => x.data && x.data.save && x.data.disp && (x.data.save.rp | 0) > 0).map(x => ({ n: x.data.disp, rp: x.data.save.rp | 0, w: x.data.save.wins | 0 })).sort((a, b) => b.rp - a.rp).slice(0, 20) };
     return topC.v;
   }
-  return { hotd, wheel, foundersLeft, FOUNDERS, FOUNDER_BONUS, like, changePass, deleteAcc, ach, seasonClaim, tourney, tourneyClaim, pass, skin, talent, emblem, chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
+  return { raidView, raidClaim, hotd, wheel, foundersLeft, FOUNDERS, FOUNDER_BONUS, like, changePass, deleteAcc, ach, seasonClaim, tourney, tourneyClaim, pass, skin, talent, emblem, chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
 };
