@@ -2,7 +2,7 @@
 const http = require('node:http');
 const {
   Client, GatewayIntentBits, PermissionFlagsBits, ChannelType,
-  SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, AuditLogEvent,
+  SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, AuditLogEvent, AttachmentBuilder,
 } = require('discord.js');
 
 const TOKEN = process.env.DISCORD_TOKEN;
@@ -16,6 +16,9 @@ const ROLES_CHANNEL = '🎭｜роли';
 const NEWS_ROLE = '📢 Новости';
 const BUG_CHANNEL = '🐞｜баги';
 const LOG_CHANNEL = '📋｜модлог';
+const BACKUP_CHANNEL = '💾｜бэкапы';
+const BACKUP_EVERY_MS = 6 * 3600 * 1000; // автобэкап раз в 6 часов
+const BACKUP_KEEP = 20;                    // сколько последних файлов хранить в канале
 const MOD_ROLE = '🛡 Модератор';
 const BUG_REWARD = 500; // кристаллов за найденный баг
 
@@ -41,6 +44,7 @@ const STAFF_ROLES = [
 if (!TOKEN) { console.error('Нет DISCORD_TOKEN'); process.exit(1); }
 
 const { createGuard } = require('./antinuke');
+const BK = require('./backup');
 // Антикраш: больше NUKE_LIMIT изменений или удалений каналов и ролей за NUKE_WINDOW — мгновенный бан.
 // Настройка (необязательно): ANTINUKE_LIMIT, ANTINUKE_WINDOW_SEC, ANTINUKE_WHITELIST (ID через запятую, их не банит).
 const guard = createGuard({
@@ -72,6 +76,13 @@ const commands = [
     .addStringOption(o => o.setName('заголовок').setDescription('Заголовок новости').setRequired(true))
     .addStringOption(o => o.setName('текст').setDescription('Текст новости (\\n — перенос строки)').setRequired(true))
     .addBooleanOption(o => o.setName('пинг').setDescription('Позвать всех с ролью «Новости»').setRequired(false)),
+  new SlashCommandBuilder()
+    .setName('arena-backup').setDescription('Сделать бэкап каналов и ролей сервера (файл придёт тебе в личку)')
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+  new SlashCommandBuilder()
+    .setName('arena-restore').setDescription('Вернуть удалённые каналы и роли из бэкапа (существующие не трогает)')
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .addAttachmentOption(o => o.setName('файл').setDescription('Файл бэкапа .json (если не указан, берётся последний из канала бэкапов)').setRequired(false)),
   new SlashCommandBuilder()
     .setName('arena-ban').setDescription('Забанить игрока на сервере')
     .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
@@ -161,6 +172,7 @@ const LAYOUT = [
     channels: [
       { name: LOG_CHANNEL, staff: true, topic: 'Журнал банов, мутов и предупреждений (виден только модераторам)' },
       { name: '🛡｜чат-модераторов', staff: true, topic: 'Закрытый чат модераторов' },
+      { name: BACKUP_CHANNEL, adminOnly: true, topic: 'Бэкапы структуры сервера (виден только администраторам). Восстановление: /arena-restore' },
     ],
   },
   {
@@ -245,6 +257,11 @@ async function setupGuild(guild) {
     botAllow,
   ];
 
+  const adminOnly = [
+    { id: everyone, deny: [PermissionFlagsBits.ViewChannel] },
+    { id: me, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.ManageMessages] },
+  ];
+
   const byName = {};
   let created = 0;
   for (const cat of LAYOUT) {
@@ -254,7 +271,7 @@ async function setupGuild(guild) {
       if (ch.voice) {
         byName[ch.name] = await ensureChannel(guild, ch.name, ChannelType.GuildVoice, category.id, [], ch.limit ? { userLimit: ch.limit } : {});
       } else {
-        byName[ch.name] = await ensureChannel(guild, ch.name, ChannelType.GuildText, category.id, ch.staff ? staffOnly : ch.ro ? readOnly : [], ch.topic ? { topic: ch.topic } : {});
+        byName[ch.name] = await ensureChannel(guild, ch.name, ChannelType.GuildText, category.id, ch.adminOnly ? adminOnly : ch.staff ? staffOnly : ch.ro ? readOnly : [], ch.topic ? { topic: ch.topic } : {});
       }
       if (guild.channels.cache.size > before) created++;
     }
@@ -517,9 +534,89 @@ client.on('guildAuditLogEntryCreate', async (entry, guild) => {
   } catch (e) { console.error('антикраш', e); }
 });
 
+// ---------- Бэкап ----------
+const lastBackup = new Map(); // guildId -> время последнего бэкапа в этом запуске
+
+function backupChannel(guild) {
+  return guild.channels.cache.find(c => c.name === BACKUP_CHANNEL && c.type === ChannelType.GuildText);
+}
+
+async function makeBackup(guild, { dmOwner = false } = {}) {
+  const ch = backupChannel(guild);
+  if (!ch) return { err: 'Нет канала «' + BACKUP_CHANNEL + '». Сначала запусти /arena-setup.' };
+  await guild.roles.fetch(); await guild.channels.fetch();
+  const snap = BK.snapshotGuild(guild);
+  const stamp = snap.at.slice(0, 16).replace('T', '-').replace(':', '');
+  const buf = Buffer.from(JSON.stringify(snap), 'utf8');
+  const file = () => new AttachmentBuilder(buf, { name: `arena-backup-${stamp}.json` });
+  await ch.send({ content: `💾 Бэкап ${snap.at.replace('T', ' ').slice(0, 16)} UTC: ролей ${snap.roles.length}, каналов ${snap.channels.length}`, files: [file()] });
+  lastBackup.set(guild.id, Date.now());
+  // храним только последние BACKUP_KEEP файлов
+  const msgs = await ch.messages.fetch({ limit: 100 }).catch(() => null);
+  if (msgs) {
+    const mine = [...msgs.values()].filter(m => m.author.id === client.user.id && m.attachments.size).sort((a, b) => b.createdTimestamp - a.createdTimestamp);
+    for (const m of mine.slice(BACKUP_KEEP)) await m.delete().catch(() => {});
+  }
+  let dm = false;
+  if (dmOwner) {
+    const owner = await guild.fetchOwner().catch(() => null);
+    if (owner) dm = await owner.send({ content: `💾 Бэкап сервера «${guild.name}». Сохрани файл: по нему можно восстановить каналы и роли командой /arena-restore.`, files: [file()] }).then(() => true).catch(() => false);
+  }
+  return { snap, dm };
+}
+
+async function loadBackup(guild, attachment) {
+  let url = attachment && attachment.url;
+  if (attachment && attachment.size > 5 * 1024 * 1024) return { err: 'Файл слишком большой.' };
+  if (!url) {
+    const ch = backupChannel(guild);
+    if (!ch) return { err: 'Канал «' + BACKUP_CHANNEL + '» не найден. Прикрепи файл бэкапа к команде /arena-restore (параметр «файл»).' };
+    const msgs = await ch.messages.fetch({ limit: 100 }).catch(() => null);
+    const last = msgs && [...msgs.values()].filter(m => m.author.id === client.user.id && m.attachments.size).sort((a, b) => b.createdTimestamp - a.createdTimestamp)[0];
+    if (!last) return { err: 'В канале бэкапов пока нет файлов. Прикрепи файл бэкапа к команде.' };
+    url = last.attachments.first().url;
+  }
+  const snap = await fetch(url).then(r => r.json()).catch(() => null);
+  if (!BK.validSnapshot(snap)) return { err: 'Файл не похож на бэкап Арены.' };
+  return { snap };
+}
+
+async function autoBackup() {
+  for (const g of client.guilds.cache.values()) {
+    try {
+      if (!backupChannel(g)) continue; // сервер ещё не настроен командой /arena-setup
+      if (Date.now() - (lastBackup.get(g.id) || 0) < BACKUP_EVERY_MS / 2) continue;
+      // после перезапуска (бесплатный Render засыпает) не плодим бэкапы: смотрим время последнего файла в канале
+      const msgs = await backupChannel(g).messages.fetch({ limit: 5 }).catch(() => null);
+      const last = msgs && [...msgs.values()].find(m => m.author.id === client.user.id && m.attachments.size);
+      if (last && Date.now() - last.createdTimestamp < BACKUP_EVERY_MS / 2) { lastBackup.set(g.id, last.createdTimestamp); continue; }
+      await makeBackup(g);
+    } catch (e) { console.error('автобэкап', g.id, e.message); }
+  }
+}
+
+async function handleBackup(i) {
+  await i.deferReply({ ephemeral: true });
+  if (i.commandName === 'arena-backup') {
+    const r = await makeBackup(i.guild, { dmOwner: true });
+    if (r.err) return i.editReply(r.err);
+    return i.editReply(`Бэкап готов ✅ Ролей: ${r.snap.roles.length}, каналов: ${r.snap.channels.length}. Файл лежит в «${BACKUP_CHANNEL}»` + (r.dm ? ' и отправлен владельцу сервера в личку.' : '. Владельцу в личку отправить не удалось (закрыты личные сообщения).'));
+  }
+  const file = i.options.getAttachment('файл');
+  const r = await loadBackup(i.guild, file);
+  if (r.err) return i.editReply(r.err);
+  const res = await BK.restoreGuild(i.guild, r.snap, `Восстановление из бэкапа от ${r.snap.at} (${i.user.tag})`);
+  await modLog(i.guild, new EmbedBuilder().setColor(0x2980b9).setTitle('♻️ Восстановление из бэкапа').setTimestamp()
+    .addFields({ name: 'Бэкап от', value: String(r.snap.at), inline: true }, { name: 'Кто', value: `${i.user}`, inline: true },
+      { name: 'Результат', value: `ролей: ${res.roles}, каналов: ${res.channels}, ошибок: ${res.failed}` }));
+  if (!res.roles && !res.channels && !res.failed) return i.editReply('Всё на месте: недостающих каналов и ролей нет.');
+  return i.editReply(`Восстановлено ✅ Ролей: ${res.roles}, каналов: ${res.channels}` + (res.failed ? `, не удалось: ${res.failed} (нужны права «Управление каналами» и «Управление ролями»)` : '') + '.\nСообщения и выдачу ролей участникам бэкап не хранит: роли нужно выдать заново.');
+}
+
 client.once('clientReady', async () => {
   console.log('Бот запущен как', client.user.tag);
   for (const g of client.guilds.cache.values()) await registerCommands(g);
+  setTimeout(autoBackup, 60 * 1000); setInterval(autoBackup, BACKUP_EVERY_MS / 2);
 });
 client.on('guildCreate', registerCommands);
 
@@ -528,11 +625,13 @@ client.on('interactionCreate', async (i) => {
     if (i.isChatInputCommand() && i.commandName === 'arena-setup') {
       await i.deferReply({ ephemeral: true });
       const r = await setupGuild(i.guild);
+      await makeBackup(i.guild).catch(() => {});
       const perms = i.guild.members.me.permissions;
       const warn = (perms.has(PermissionFlagsBits.ViewAuditLog) && perms.has(PermissionFlagsBits.BanMembers)) ? ''
         : '\n⚠️ Антикраш не будет работать: дай боту права «Просмотр журнала аудита» и «Блокировка участников».';
       return i.editReply(`Готово ✅ Новых каналов: ${r.created}\nНачало: ${r.welcome}\nПравила: ${r.rules}\nПоиск игры: ${r.lfg}\nРоль: ${r.role}${warn}`);
     }
+    if (i.isChatInputCommand() && (i.commandName === 'arena-backup' || i.commandName === 'arena-restore')) return handleBackup(i);
     if (i.isChatInputCommand() && MOD_COMMANDS.has(i.commandName)) return handleMod(i);
     if (i.isChatInputCommand() && i.commandName === 'arena-lfg') {
       const role = i.guild.roles.cache.find(r => r.name === ROLE_NAME);

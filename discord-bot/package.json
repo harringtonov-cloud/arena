@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "test": "node antinuke.test.js"
+    "test": "node antinuke.test.js && node backup.test.js"
   },
   "engines": {
     "node": ">=18"
