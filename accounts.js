@@ -94,10 +94,13 @@ module.exports = function (cfg) {
     const t = await tourney(tok); if (t.err) return t; if (!t.prev.can) return { err: 'Награды нет' };
     const m = await me(tok); m.acc.save.cry += t.prev.reward; m.acc.save.tc = weekOf(-1); await put(m.key, m.acc); return { save: pub(m.acc), t: await tourney(tok) };
   }
+  /* герой дня: один на всех, меняется в полночь по Ташкенту; бой за него даёт +50% кристаллов */
+  function hotd() { const k = cfg.keys().slice().sort(), d = dayOf(); let h = 7; for (const c of d) h = (h * 31 + c.charCodeAt(0)) >>> 0; return k.length ? k[h % k.length] : null; }
+  const dayMul = hero => (weekend() ? 2 : 1) * (hero && hero === hotd() ? 1.5 : 1);
   function bproll(s) { const m = dayOf().slice(0, 7); if (!s.bp || s.bp.s !== m) s.bp = { s: m, xp: 0, c: [] }; return s.bp; }
   function bpAdd(s, win) { const b = bproll(s); b.xp = Math.min(3000, b.xp + (win ? 50 : 25)); }
   function qroll(s) { const d = dayOf(); if (!s.q || s.q.d !== d) s.q = { d: d, g: 0, w: 0, c: [0, 0, 0] }; return s.q; }
-  function evOf(s) { const q = qroll(s), dl = s.dl || {}, today = dayOf(), nextS = dl.d === today ? dl.s : (dl.d === dayOf(0, -1) ? (dl.s | 0) + 1 : 1); return { wk: weekend(), wh: { can: !(s.wh && s.wh.d === today) }, login: { can: dl.d !== today, day: ((nextS - 1) % 7) + 1, streak: dl.d === today ? dl.s : (dl.d === dayOf(0, -1) ? dl.s : 0), rw: LOGIN }, q: { g: q.g, w: q.w, c: q.c, list: QUESTS } }; }
+  function evOf(s) { const q = qroll(s), dl = s.dl || {}, today = dayOf(), nextS = dl.d === today ? dl.s : (dl.d === dayOf(0, -1) ? (dl.s | 0) + 1 : 1); return { wk: weekend(), hd: hotd(), wh: { can: !(s.wh && s.wh.d === today) }, login: { can: dl.d !== today, day: ((nextS - 1) % 7) + 1, streak: dl.d === today ? dl.s : (dl.d === dayOf(0, -1) ? dl.s : 0), rw: LOGIN }, q: { g: q.g, w: q.w, c: q.c, list: QUESTS } }; }
   function dealKeys() {
     const all = cfg.keys().filter(k => k !== 'tarn'), d = dayOf(); let x = 7; for (const c of d) x = (x * 31 + c.charCodeAt(0)) % 2147483647;
     const out = []; while (out.length < 4) { x = (x * 48271) % 2147483647; const k = all[x % all.length]; if (!out.includes(k)) out.push(k); } return out;
@@ -258,13 +261,13 @@ module.exports = function (cfg) {
     /* сумму называет клиент, поэтому за сутки с ботов можно получить не больше BOT_DAY_CAP (без учёта выходных) */
     const today = dayOf(); if (!s.bd || s.bd.d !== today) s.bd = { d: today, g: 0 };
     const room = Math.max(0, BOT_DAY_CAP - s.bd.g), capped = gain > room; gain = Math.min(gain, room); s.bd.g += gain;
-    if (weekend()) gain *= 2; const q0 = qroll(s); q0.g++; if (win) q0.w++; bpAdd(s, win);
+    gain = Math.round(gain * dayMul(extra && extra.hero)); const q0 = qroll(s); q0.g++; if (win) q0.w++; bpAdd(s, win);
     s.cry += gain; s.games++; if (win) s.wins++; addHist(s, gain, win, extra); m.acc.last = now; await put(m.key, m.acc); return { save: pub(m.acc), gain: gain, capped: capped };
   }
   /* онлайн-бой: награду считает сервер */
   async function grant(key, gain, win, extra) {
     const a = await get(key); if (!a) return null;
-    if (weekend()) gain *= 2; const q0 = qroll(a.save); q0.g++; if (win) q0.w++; bpAdd(a.save, win); trRoll(a.save).p += win ? 10 : 2;
+    gain = Math.round(gain * dayMul(extra && extra.hero)); const q0 = qroll(a.save); q0.g++; if (win) q0.w++; bpAdd(a.save, win); trRoll(a.save).p += win ? 10 : 2;
     a.save.cry += gain; a.save.games++; if (win) a.save.wins++; if (extra && extra.rk) a.save.rp = Math.max(0, (a.save.rp | 0) + (win ? 25 : -15)); addHist(a.save, gain, win, extra); a.last = Date.now(); await put(key, a); return pub(a);
   }
   async function like(key) { const a = await get(key); if (!a) return; a.save.likes = Math.min(99999, (a.save.likes | 0) + 1); await put(key, a); }
@@ -298,5 +301,5 @@ module.exports = function (cfg) {
     topC = { at: Date.now(), v: L.filter(x => x.data && x.data.save && x.data.disp && (x.data.save.rp | 0) > 0).map(x => ({ n: x.data.disp, rp: x.data.save.rp | 0, w: x.data.save.wins | 0 })).sort((a, b) => b.rp - a.rp).slice(0, 20) };
     return topC.v;
   }
-  return { wheel, foundersLeft, FOUNDERS, FOUNDER_BONUS, like, changePass, deleteAcc, ach, seasonClaim, tourney, tourneyClaim, pass, skin, talent, emblem, chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
+  return { hotd, wheel, foundersLeft, FOUNDERS, FOUNDER_BONUS, like, changePass, deleteAcc, ach, seasonClaim, tourney, tourneyClaim, pass, skin, talent, emblem, chest, claim, penalty, top, auth, me, buy, reward, grant, verify, keyOf, useSb, pub, get, put, list };
 };
