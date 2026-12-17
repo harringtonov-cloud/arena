@@ -8,7 +8,9 @@ const {
 const TOKEN = process.env.DISCORD_TOKEN;
 const GAME_URL = process.env.GAME_URL || ''; // ссылка на игру на Render
 const ROLE_NAME = 'Арена-игрок';
-const CATEGORY = '⚔️ АРЕНА';
+const NEWS_CHANNEL = '📢｜новости';
+const RULES_CHANNEL = '📜｜правила';
+const LFG_CHANNEL = '🔎｜поиск-игры';
 
 if (!TOKEN) { console.error('Нет DISCORD_TOKEN'); process.exit(1); }
 
@@ -23,16 +25,87 @@ const commands = [
     .setName('arena-lfg')
     .setDescription('Позвать игроков на матч 3 на 3')
     .addStringOption(o => o.setName('текст').setDescription('Например: нужны 2 игрока').setRequired(false)),
+  new SlashCommandBuilder()
+    .setName('arena-news')
+    .setDescription('Опубликовать новость в канале «новости»')
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .addStringOption(o => o.setName('заголовок').setDescription('Заголовок новости').setRequired(true))
+    .addStringOption(o => o.setName('текст').setDescription('Текст новости (\\n — перенос строки)').setRequired(true))
+    .addBooleanOption(o => o.setName('пинг').setDescription('Позвать всех с ролью Арена-игрок').setRequired(false)),
 ].map(c => c.toJSON());
+
+// Структура сервера. ro = только чтение (писать может только админ/бот), topic = описание канала.
+// Названия старых каналов не менялись, поэтому при повторном запуске дублей не будет:
+// существующие каналы находятся по имени и переносятся в нужную категорию.
+const LAYOUT = [
+  {
+    name: '📌 ИНФОРМАЦИЯ',
+    channels: [
+      { name: '👋｜добро-пожаловать', ro: true, topic: 'Начни отсюда: что это за сервер и как играть' },
+      { name: RULES_CHANNEL, ro: true, topic: 'Правила сервера' },
+      { name: NEWS_CHANNEL, ro: true, topic: 'Новости игры и сервера' },
+      { name: '🆕｜обновления-игры', ro: true, topic: 'Что нового в игре: патчи, баланс, новые карты' },
+      { name: '🎉｜события-и-турниры', ro: true, topic: 'Анонсы турниров, ивентов и розыгрышей' },
+      { name: '❓｜faq', ro: true, topic: 'Частые вопросы: как играть, как зайти, что делать при проблемах' },
+    ],
+  },
+  {
+    name: '⚔️ АРЕНА',
+    channels: [
+      { name: LFG_CHANNEL, topic: 'Ищем команду 3 на 3. Команда /arena-lfg зовёт всех с ролью' },
+      { name: '🏆｜результаты', topic: 'Результаты матчей и победы' },
+      { name: '📊｜рейтинг', topic: 'Рейтинг, статистика, личные рекорды' },
+      { name: '📖｜гайды-и-тактика', topic: 'Советы, тактики, разборы матчей' },
+      { name: '🤝｜поиск-команды', topic: 'Постоянная команда или клан: ищем игроков и вступаем' },
+      { name: '🏅｜турнирный-зал', topic: 'Обсуждение турниров, сетка, заявки команд' },
+    ],
+  },
+  {
+    name: '💬 СООБЩЕСТВО',
+    channels: [
+      { name: '💬｜общий-чат', topic: 'Болтаем обо всём' },
+      { name: '🖼｜скриншоты-и-клипы', topic: 'Лучшие моменты, скриншоты и клипы из игры' },
+      { name: '😂｜мемы', topic: 'Мемы и юмор' },
+      { name: '🎮｜другие-игры', topic: 'Обсуждаем и зовём друг друга в другие игры' },
+      { name: '🎵｜музыка', topic: 'Музыка и плейлисты' },
+      { name: '📰｜новости-мира', topic: 'Интересные новости: игры, технологии, киберспорт' },
+      { name: '🤖｜команды-бота', topic: 'Здесь можно писать команды бота и не засорять остальные каналы' },
+    ],
+  },
+  {
+    name: '🛠 ПОДДЕРЖКА',
+    channels: [
+      { name: '💡｜предложения', topic: 'Идеи для игры и сервера' },
+      { name: '🐞｜баги', topic: 'Нашёл ошибку? Опиши, что случилось и на каком устройстве' },
+      { name: '🙋｜помощь', topic: 'Вопросы по игре и серверу' },
+    ],
+  },
+  {
+    name: '🔊 ГОЛОСОВЫЕ',
+    channels: [
+      { name: '🔊｜Лобби', voice: true },
+      { name: '🔵｜Команда 1', voice: true, limit: 3 },
+      { name: '🔴｜Команда 2', voice: true, limit: 3 },
+      { name: '🎧｜Болталка', voice: true },
+      { name: '🎮｜Другие игры', voice: true },
+      { name: '🎵｜Музыка', voice: true },
+      { name: '💤｜AFK', voice: true },
+    ],
+  },
+];
 
 async function registerCommands(guild) {
   try { await guild.commands.set(commands); } catch (e) { console.error('commands', guild.id, e.message); }
 }
 
+// Ищем канал по имени и типу по всему серверу (чтобы не плодить дубли), при необходимости переносим в нужную категорию.
 async function ensureChannel(guild, name, type, parentId, overwrites, extra = {}) {
-  const existing = guild.channels.cache.find(c => c.name === name && c.type === type && (parentId ? c.parentId === parentId : true));
-  if (existing) return existing;
-  return guild.channels.create({ name, type, parent: parentId, permissionOverwrites: overwrites, ...extra });
+  const existing = guild.channels.cache.find(c => c.name === name && c.type === type);
+  if (existing) {
+    if (parentId && existing.parentId !== parentId) await existing.setParent(parentId, { lockPermissions: false }).catch(() => {});
+    return existing;
+  }
+  return guild.channels.create({ name, type, parent: parentId || undefined, permissionOverwrites: overwrites, ...extra });
 }
 
 async function postOnce(channel, payload) {
@@ -57,45 +130,93 @@ async function setupGuild(guild) {
     botAllow,
   ];
 
-  const category = await ensureChannel(guild, CATEGORY, ChannelType.GuildCategory, null, []);
+  const byName = {};
+  let created = 0;
+  for (const cat of LAYOUT) {
+    const category = await ensureChannel(guild, cat.name, ChannelType.GuildCategory, null, []);
+    for (const ch of cat.channels) {
+      const before = guild.channels.cache.size;
+      if (ch.voice) {
+        byName[ch.name] = await ensureChannel(guild, ch.name, ChannelType.GuildVoice, category.id, [], ch.limit ? { userLimit: ch.limit } : {});
+      } else {
+        byName[ch.name] = await ensureChannel(guild, ch.name, ChannelType.GuildText, category.id, ch.ro ? readOnly : [], ch.topic ? { topic: ch.topic } : {});
+      }
+      if (guild.channels.cache.size > before) created++;
+    }
+  }
 
-  const rules = await ensureChannel(guild, '📜｜правила', ChannelType.GuildText, category.id, readOnly);
-  const news = await ensureChannel(guild, '📢｜новости', ChannelType.GuildText, category.id, readOnly);
-  const lfg = await ensureChannel(guild, '🔎｜поиск-игры', ChannelType.GuildText, category.id, []);
-  const chat = await ensureChannel(guild, '💬｜общий-чат', ChannelType.GuildText, category.id, []);
-  const results = await ensureChannel(guild, '🏆｜результаты', ChannelType.GuildText, category.id, []);
-  await ensureChannel(guild, '🔊｜Лобби', ChannelType.GuildVoice, category.id, []);
-  await ensureChannel(guild, '🔵｜Команда 1', ChannelType.GuildVoice, category.id, [], { userLimit: 3 });
-  await ensureChannel(guild, '🔴｜Команда 2', ChannelType.GuildVoice, category.id, [], { userLimit: 3 });
+  const welcome = byName['👋｜добро-пожаловать'];
+  const rules = byName[RULES_CHANNEL];
+  const news = byName[NEWS_CHANNEL];
+  const lfg = byName[LFG_CHANNEL];
+  const faq = byName['❓｜faq'];
+  const updates = byName['🆕｜обновления-игры'];
+  const events = byName['🎉｜события-и-турниры'];
 
-  // Правила + кнопки
-  const rulesEmbed = new EmbedBuilder()
-    .setColor(0xe67e22)
-    .setTitle('⚔️ Арена — 3 на 3')
-    .setDescription([
-      '**Правила сервера**',
-      '1. Уважай игроков, без оскорблений и спама.',
-      '2. Матчи 3 на 3: собирай команду в «🔎｜поиск-игры».',
-      '3. Результаты матчей пиши в «🏆｜результаты».',
-      '4. Читай новости игры в «📢｜новости».',
-      '',
-      'Нажми «Получить роль», чтобы тебя звали на матчи.',
-    ].join('\n'));
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('arena_role').setLabel('Получить / снять роль').setStyle(ButtonStyle.Success),
     ...(GAME_URL ? [new ButtonBuilder().setLabel('Играть').setStyle(ButtonStyle.Link).setURL(GAME_URL)] : []),
   );
-  await postOnce(rules, { embeds: [rulesEmbed], components: [row] });
+
+  // Приветствие
+  await postOnce(welcome, {
+    embeds: [new EmbedBuilder()
+      .setColor(0xe67e22)
+      .setTitle('👋 Добро пожаловать на Арену!')
+      .setDescription([
+        '**Арена** — командная игра 3 на 3.',
+        '',
+        '📜 Прочитай правила в «' + RULES_CHANNEL + '»',
+        '📢 Новости игры — в «' + NEWS_CHANNEL + '»',
+        '🔎 Ищи команду в «' + LFG_CHANNEL + '»',
+        '❓ Вопросы — в «🙋｜помощь», ответы на частые — в «❓｜faq»',
+        '',
+        'Нажми «Получить роль», чтобы тебя звали на матчи.',
+      ].join('\n'))],
+    components: [row],
+  });
+
+  // Правила
+  await postOnce(rules, {
+    embeds: [new EmbedBuilder()
+      .setColor(0xe67e22)
+      .setTitle('⚔️ Арена — 3 на 3')
+      .setDescription([
+        '**Правила сервера**',
+        '1. Уважай игроков, без оскорблений и спама.',
+        '2. Матчи 3 на 3: собирай команду в «' + LFG_CHANNEL + '».',
+        '3. Результаты матчей пиши в «🏆｜результаты».',
+        '4. Читай новости игры в «' + NEWS_CHANNEL + '».',
+        '5. Баги и идеи — в «🐞｜баги» и «💡｜предложения».',
+        '6. Каждая тема — в своём канале.',
+        '',
+        'Нажми «Получить роль», чтобы тебя звали на матчи.',
+      ].join('\n'))],
+    components: [row],
+  });
 
   await postOnce(lfg, {
     content: `Здесь ищем команду. Напиши **/arena-lfg**, и бот позовёт всех с ролью <@&${role.id}>.`,
     allowedMentions: { parse: [] },
   });
   await postOnce(news, {
-    content: GAME_URL ? `Игра: ${GAME_URL}` : 'Новости игры будут здесь.',
+    content: GAME_URL ? `📢 Новости игры будут здесь.\nИграть: ${GAME_URL}` : '📢 Новости игры будут здесь.',
+  });
+  await postOnce(updates, { content: '🆕 Здесь будут появляться патчи и обновления игры.' });
+  await postOnce(events, { content: '🎉 Здесь будут анонсы турниров и ивентов.' });
+  await postOnce(faq, {
+    embeds: [new EmbedBuilder()
+      .setColor(0x3498db)
+      .setTitle('❓ Частые вопросы')
+      .setDescription([
+        '**Как начать играть?**' + (GAME_URL ? ` Открой ${GAME_URL}` : ' Нажми кнопку «Играть» в приветствии.'),
+        '**Как найти команду?** Напиши **/arena-lfg** в «' + LFG_CHANNEL + '».',
+        '**Как получить роль?** Кнопка «Получить роль» в правилах.',
+        '**Нашёл баг?** Опиши его в «🐞｜баги».',
+      ].join('\n\n'))],
   });
 
-  return { category, rules, news, lfg, chat, results, role };
+  return { created, role, welcome, rules, lfg };
 }
 
 client.once('clientReady', async () => {
@@ -109,7 +230,7 @@ client.on('interactionCreate', async (i) => {
     if (i.isChatInputCommand() && i.commandName === 'arena-setup') {
       await i.deferReply({ ephemeral: true });
       const r = await setupGuild(i.guild);
-      return i.editReply(`Готово ✅ Категория: ${r.category}\nПравила: ${r.rules}\nПоиск игры: ${r.lfg}\nРоль: ${r.role}`);
+      return i.editReply(`Готово ✅ Новых каналов: ${r.created}\nНачало: ${r.welcome}\nПравила: ${r.rules}\nПоиск игры: ${r.lfg}\nРоль: ${r.role}`);
     }
     if (i.isChatInputCommand() && i.commandName === 'arena-lfg') {
       const role = i.guild.roles.cache.find(r => r.name === ROLE_NAME);
@@ -119,6 +240,21 @@ client.on('interactionCreate', async (i) => {
         content: `<@&${role.id}> ${i.user} зовёт на Арену: ${text}${GAME_URL ? `\n${GAME_URL}` : ''}`,
         allowedMentions: { roles: [role.id] },
       });
+    }
+    if (i.isChatInputCommand() && i.commandName === 'arena-news') {
+      const channel = i.guild.channels.cache.find(c => c.name === NEWS_CHANNEL && c.type === ChannelType.GuildText);
+      if (!channel) return i.reply({ content: 'Канал новостей не найден, запусти /arena-setup', ephemeral: true });
+      const title = i.options.getString('заголовок');
+      const text = i.options.getString('текст').replace(/\\n/g, '\n');
+      const ping = i.options.getBoolean('пинг');
+      const role = i.guild.roles.cache.find(r => r.name === ROLE_NAME);
+      const embed = new EmbedBuilder().setColor(0xe67e22).setTitle(`📢 ${title}`).setDescription(text).setTimestamp();
+      await channel.send({
+        content: ping && role ? `<@&${role.id}>` : undefined,
+        embeds: [embed],
+        allowedMentions: ping && role ? { roles: [role.id] } : { parse: [] },
+      });
+      return i.reply({ content: `Опубликовано в ${channel} ✅`, ephemeral: true });
     }
     if (i.isButton() && i.customId === 'arena_role') {
       const role = i.guild.roles.cache.find(r => r.name === ROLE_NAME);
