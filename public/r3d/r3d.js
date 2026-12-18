@@ -68,8 +68,8 @@
       return { g: g, body: body, legL: legL, legR: legR, armR: armR, armL: armL, ring: ring, sc: sc, kind: 'human', top: (o.top || 50) };
     }
     function buildHero(u) {
-      var hv = (HEROES[u.key] || {}).v || {}, T0 = TEAMC[u.team];
-      return human({ team: u.team, b: hv.b || T0.m, a: hv.a || T0.d, sk: hv.sk || '#f2c8a2', hair: hv.hair, hat: hv.hat, cape: hv.cape, W: hv.w || 1, ring: T0.l, weapon: (hv.hat === 'wiz' || u.rng > 120) ? 'staff' : 'sword', scale: 1.3, top: hv.hat === 'wiz' ? 80 : 70 });
+      var hv = (HEROES[u.key] || {}).v || {}, T0 = TEAMC[u.team], sk = u.skn ? A.SKINS[u.skn - 1] : null;
+      return human({ team: u.team, b: (sk && sk.b) || hv.b || T0.m, a: (sk && sk.a) || hv.a || T0.d, sk: hv.sk || '#f2c8a2', hair: hv.hair, hat: hv.hat, cape: hv.cape, W: hv.w || 1, ring: T0.l, weapon: (hv.hat === 'wiz' || u.rng > 120) ? 'staff' : 'sword', scale: 1.3, top: hv.hat === 'wiz' ? 80 : 70 });
     }
     function buildMinion(u) {
       var T0 = TEAMC[u.team];
@@ -123,6 +123,7 @@
       var sx = WH - u.y, sz = u.x, g = r.g, dx = r.px === undefined ? 0 : sx - r.px, dz = r.pz === undefined ? 0 : sz - r.pz, mv = Math.abs(dx) + Math.abs(dz) > .05;
       r.px = sx; r.pz = sz; g.position.set(sx, 0, sz);
       if (r.yaw === undefined) { var ex = u.team === 0 ? 1 : -1; r.yaw = Math.atan2(ex, ex); }
+      if (!mv && u.a_t && u.atkt > 0) { dx = u.a_t.sx - sx; dz = u.a_t.sz - sz; mv = false; var t2 = Math.atan2(dx, dz), d2 = t2 - r.yaw; while (d2 > Math.PI) d2 -= 2 * Math.PI; while (d2 < -Math.PI) d2 += 2 * Math.PI; r.yaw += d2 * .5; }
       if (mv) { var ty = Math.atan2(dx, dz), df = ty - r.yaw; while (df > Math.PI) df -= 2 * Math.PI; while (df < -Math.PI) df += 2 * Math.PI; r.yaw += df * .35; }
       if (r.kind === 'human' || r.kind === 'blob') g.rotation.y = r.yaw;
       r.ph = (r.ph || 0) + (mv ? .3 : .05); var ph = r.ph, at = u.atkt || 0; if (u.atkt > 0) u.atkt--;
@@ -148,9 +149,15 @@
       G.u.forEach(function (u) {
         if (u.dead || u.gone || (u.hid && u.team !== P.team)) return;
         var r = rigs.get(u); if (!r) { r = build(u); rigs.set(u, r); scene.add(r.g); }
+        if (r.dying !== undefined) { r.dying = undefined; r.g.rotation.x = 0; }
+        if (u.atkt > 0 && u.k !== 'n') { var bd = 1e9; u.a_t = null; G.u.forEach(function (e) { if (e.team === u.team || e.dead || e.gone) return; var q = (e.x - u.x) * (e.x - u.x) + (e.y - u.y) * (e.y - u.y); if (q < bd) { bd = q; u.a_t = { sx: WH - e.y, sz: e.x }; } }); }
         r.f = fid; upd(r, u, G);
       });
-      rigs.forEach(function (r, u) { if (r.f !== fid) { scene.remove(r.g); rigs.delete(u); } });
+      rigs.forEach(function (r, u) {
+        if (r.f === fid) return;
+        if ((r.kind === 'human' || r.kind === 'blob') && (r.dying === undefined || r.dying > 0)) { r.dying = r.dying === undefined ? 16 : r.dying - 1; var q = r.dying / 16; r.g.scale.setScalar(r.sc * (.25 + .75 * q)); r.g.rotation.x = (1 - q) * -1.3; r.g.position.y = -(1 - q) * 6; return; }
+        scene.remove(r.g); rigs.delete(u);
+      });
       renderer.render(scene, camera);
       VWc = VW; VHc = VH;
     }
