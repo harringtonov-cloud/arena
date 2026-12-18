@@ -2377,6 +2377,20 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     /*SIM-END*/
     /* ---------- landscape drawing ---------- */
     var LW = WH, LH = WW, BG = null, ZOOM = 1, DPR = 1, rot = false, cam = { x: 0, y: 0, w: 1, h: 1 };
+    /* 3D-режим: three.js грузится при первом бое; если не вышло (нет WebGL, нет сети), играем в 2D */
+    var cv3 = null, R3 = null, M3 = 'idle';
+    function want3D() { return store.get('mode3d', '1') === '1'; }
+    function load3D() {
+      if (M3 !== 'idle') return; M3 = 'loading';
+      if (window.THREE && window.Arena3D) { M3 = 'have'; return; }
+      function ld(src, ok) { var sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = function () { M3 = 'fail'; }; document.head.appendChild(sc); }
+      ld('/r3d/three.min.js', function () { ld('/r3d/r3d.js', function () { M3 = 'have'; }); });
+    }
+    function ensure3D() {
+      if (R3) return true; if (M3 === 'idle') { load3D(); return false; } if (M3 !== 'have') return false;
+      try { cv3 = cv3 || h('canvas', { style: 'position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none' }); R3 = window.Arena3D({ canvas: cv3, BG: BG, LW: LW, LH: LH, WH: WH, TEAMC: TEAMC, HEROES: HEROES }); if (box && !cv3.isConnected) box.insertBefore(cv3, cv); return true; }
+      catch (e) { M3 = 'fail'; R3 = null; return false; }
+    }
     var TEAMC = [{ m: '#3b82f6', d: '#1e4fa8', l: '#a9ceff' }, { m: '#e5484d', d: '#a02328', l: '#ffb9b6' }];
     function rrect(c, x, y, w, hh, r) { r = Math.min(r, w / 2, hh / 2); c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + hh, r); c.arcTo(x + w, y + hh, x, y + hh, r); c.arcTo(x, y + hh, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
     function ell(c, x, y, rx, ry, fill) { c.fillStyle = fill; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); c.fill(); }
@@ -2816,6 +2830,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     }
     function draw() {
       sfxTick(); tutTick();
+      if (want3D() && ensure3D()) { try { draw3D(); return; } catch (e) { try { console.error(e); } catch (x) {} M3 = 'fail'; R3 = null; if (cv3) cv3.style.display = 'none'; } }
+      if (cv3) cv3.style.display = 'none';
       var P = G.P, z = ZOOM, vw = VW / z, vh = VH / z, px = WH - P.y, py = P.x;
       cam.w = vw; cam.h = vh;
       cam.x = vw >= LW ? (LW - vw) / 2 : clamp(px - vw / 2, 0, LW - vw);
@@ -2842,6 +2858,67 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       hud();
     }
 
+    /* 3D: надписи, полоски здоровья, эффекты и прицел рисуются поверх сцены по проекции мировых точек на экран */
+    function gpoly(pts, h0) { g.beginPath(); pts.forEach(function (q, i) { var p = R3.proj(q[0], h0 || .5, q[1]); if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y); }); g.closePath(); }
+    function gcirc(cx, cy, r, n) { var o = [], i; n = n || 30; for (i = 0; i < n; i++) o.push([cx + Math.cos(i / n * 6.2832) * r, cy + Math.sin(i / n * 6.2832) * r]); return o; }
+    function draw3D() {
+      var P = G.P; cv3.style.display = '';
+      R3.render(G, VW, VH, DPR, ZOOM);
+      g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, VW, VH);
+      cam.w = VW / ZOOM; cam.h = VH / ZOOM; var fp = R3.proj(WH - P.y, 0, P.x); cam.x = clamp(WH - P.y - cam.w / 2, 0, Math.max(0, LW - cam.w)); cam.y = clamp(P.x - cam.h / 2, 0, Math.max(0, LH - cam.h));
+      /* круги и кольца на земле */
+      G.fx.forEach(function (f) {
+        if (f.k !== 'ring') return; var t = 1 - f.life / f.max, r = f.r * (.5 + .5 * t), sx = WH - f.y;
+        g.globalAlpha = Math.max(0, 1 - t) * .3; g.fillStyle = f.c; gpoly(gcirc(sx, f.x, r)); g.fill(); g.globalAlpha = Math.max(0, 1 - t); g.strokeStyle = f.c; g.lineWidth = 3; g.stroke(); g.globalAlpha = 1;
+      });
+      G.pings = (G.pings || []).filter(function (q) { return --q.life > 0; });
+      G.pings.forEach(function (q) { var ph2 = (300 - q.life) % 40 / 40; g.globalAlpha = Math.min(1, q.life / 60); g.strokeStyle = PINGC[q.k]; g.lineWidth = 3; gpoly(gcirc(WH - q.y, q.x, 10 + ph2 * 22)); g.stroke(); g.globalAlpha = 1; });
+      if (G.aim && G.aim.on && !P.dead && P.sk[G.aim.i]) {
+        var A = G.aim, sk = P.sk[A.i], ln = sk.t === 'shot' ? sk.range : sk.t === 'dash' ? sk.len : 90, ox = WH - P.y, oy = P.x, an = Math.atan2(A.x, -A.y), co = Math.cos(an), si = Math.sin(an);
+        function wp(lx, ly) { return [ox + lx * co - ly * si, oy + lx * si + ly * co]; }
+        g.setLineDash([6, 5]); g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 2; gpoly(gcirc(ox, oy, ln)); g.stroke(); g.setLineDash([]);
+        g.fillStyle = 'rgba(80,200,255,.38)'; g.strokeStyle = '#bff0ff'; g.lineWidth = 2.5;
+        if (sk.t === 'shot' || sk.t === 'dash') { var wd = sk.t === 'shot' ? 22 : Math.max(18, sk.r || 18); gpoly([wp(0, -wd), wp(ln, -wd), wp(ln, wd), wp(0, wd)]); g.fill(); g.stroke(); g.fillStyle = '#bff0ff'; gpoly([wp(ln + 14, 0), wp(ln - 4, -12), wp(ln - 4, 12)]); g.fill(); }
+        else { var cx2 = sk.r >= 100 ? ln : 0, c2 = wp(cx2, 0); gpoly(gcirc(c2[0], c2[1], sk.r || 60)); g.fill(); g.stroke(); }
+      }
+      /* метки состояний, полоски здоровья, уровни */
+      G.u.filter(function (u) { return !u.dead && !u.gone && !(u.hid && u.team !== P.team); }).sort(function (a, b) { return a.x - b.x; }).forEach(function (u) {
+        var sx = WH - u.y, top = R3.top(u), f = R3.proj(sx, 0, u.x), q = R3.proj(sx, top, u.x), sc = q.s;
+        if (u.rc > 0) { g.strokeStyle = '#6fe3ff'; g.lineWidth = 2.5; gpoly(gcirc(sx, u.x, 10 + (480 - u.rc) / 480 * 14)); g.stroke(); }
+        if (u.buff > 0) { g.strokeStyle = '#ffb02e'; g.lineWidth = 2.5; gpoly(gcirc(sx, u.x, 18)); g.stroke(); }
+        if (u.stn > 0) { g.strokeStyle = '#ffe066'; g.lineWidth = 2.5; var sp = R3.proj(sx, top * .8, u.x); g.beginPath(); g.ellipse(sp.x, sp.y, 12 * sc, 4 * sc, G.t * .2, 0, 7); g.stroke(); }
+        g.save(); g.translate(q.x, q.y); g.scale(sc, sc);
+        var col = u.team < 2 ? TEAMC[u.team].m : '#e0b43a';
+        if (u.k !== 'm' || u.lord || u.hp < u.mhp) hpbar(g, 0, -6, u.k === 'base' ? 60 : u.k === 'tw' ? 38 : u.k === 'h' ? 36 : u.k === 'n' && u.c.b ? (u.c.boss ? 60 : 44) : u.lord ? 60 : Math.max(20, u.r * 2 + 8), Math.max(0, u.hp) / u.mhp, u.k === 'n' ? '#e0b43a' : (u.k === 'h' && u === P ? '#4cc86a' : col));
+        if (u.k === 'h') {
+          dot(g, -22, -3, 7, '#10161e'); dot(g, -22, -3, 5.8, col); g.fillStyle = '#fff'; g.font = '700 9px Roboto, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(u.lvl), -22, -2.5); g.textBaseline = 'alphabetic';
+          if (u === P) { var bk = Math.sin(G.t * .12) * 2; g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -12 + bk); g.lineTo(-5, -20 + bk); g.lineTo(5, -20 + bk); g.closePath(); g.fill(); }
+        }
+        g.restore();
+      });
+      /* эффекты в воздухе */
+      G.fx.forEach(function (f) {
+        var t = 1 - f.life / f.max, a = R3.proj(WH - f.y, 16, f.x), c = g;
+        if (f.k === 'proj') {
+          var b = R3.proj(WH - f.y2, 14, f.x2), q = f.kind === 'beam' ? 1 : Math.min(1, t * 1.4), px = a.x + (b.x - a.x) * q, py = a.y + (b.y - a.y) * q, an2 = Math.atan2(b.y - a.y, b.x - a.x), k = a.s;
+          c.save();
+          if (f.kind === 'beam') { c.globalAlpha = Math.max(0, 1 - t); c.strokeStyle = f.c; c.shadowColor = f.c; c.shadowBlur = 14; c.lineWidth = 7 * k * (1 - t * .5); c.lineCap = 'round'; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); }
+          else if (f.kind === 'arrow') { c.translate(px, py); c.rotate(an2); c.strokeStyle = '#e8dcc0'; c.lineWidth = 2 * k; c.beginPath(); c.moveTo(-14 * k, 0); c.lineTo(2 * k, 0); c.stroke(); c.fillStyle = '#f5f0e0'; c.beginPath(); c.moveTo(7 * k, 0); c.lineTo(1 * k, -3 * k); c.lineTo(1 * k, 3 * k); c.fill(); }
+          else { c.shadowColor = f.c; c.shadowBlur = 12; dot(c, px, py, (f.kind === 'ice' ? 7 : f.kind === 'bolt' ? 4.5 : 5) * k, f.c); c.shadowBlur = 0; dot(c, px, py, (f.kind === 'ice' ? 3.5 : 2.2) * k, '#fff'); }
+          c.restore();
+        } else if (f.k === 'slash') {
+          var k2 = a.s; c.save(); c.translate(a.x, a.y); c.scale(f.d * k2, k2); c.globalAlpha = Math.max(0, 1 - t); c.strokeStyle = '#fff'; c.lineWidth = 5; c.lineCap = 'round'; c.shadowColor = f.c; c.shadowBlur = 10;
+          c.beginPath(); c.arc(8, 0, 22, -1.3, -1.3 + 2.6 * Math.min(1, t * 1.7 + .25)); c.stroke(); c.restore();
+        } else if (f.k === 'spark') {
+          var k3 = a.s; c.save(); c.globalAlpha = Math.max(0, 1 - t); c.strokeStyle = '#fff6c8'; c.lineWidth = 1.8;
+          for (var i = 0; i < 6; i++) { var an3 = i * 1.047 + .3, r1 = (3 + t * 4) * k3, r2 = (7 + t * 8) * k3; c.beginPath(); c.moveTo(a.x + Math.cos(an3) * r1, a.y + Math.sin(an3) * r1); c.lineTo(a.x + Math.cos(an3) * r2, a.y + Math.sin(an3) * r2); c.stroke(); }
+          c.restore();
+        }
+      });
+      g.textAlign = 'center';
+      G.tx.forEach(function (f) { var p = R3.proj(WH - f.y, 30 + (30 - f.life) * .8, f.x), fs = Math.max(11, 13 * p.s); g.font = '800 ' + fs + 'px Roboto, sans-serif'; g.globalAlpha = Math.min(1, f.life / 12); g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.6)'; g.strokeText(f.t, p.x, p.y); g.fillStyle = f.c || '#fff'; g.fillText(f.t, p.x, p.y); g.globalAlpha = 1; });
+      hud();
+    }
     function updBtns() {
       if (!btns || !G) return;
       var P = G.P;
@@ -2931,6 +3008,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         phone.hasAttribute('data-pc') ? h('div', { style: 'text-align:left;font-size:12px;color:var(--os-sub);line-height:1.6' }, 'Клавиши: WASD/стрелки — движение, Пробел — атака, 1 2 3 — умения, F — лечение, E — предмет, R — возврат, G — сигнал, B — лавка, P — меню, C — чат. Мышью: нажимайте кнопки, умения можно тянуть для прицела.') : null,
         h('button', { class: 'btn', onclick: function () { store.set('sound', store.get('sound', '1') === '1' ? '0' : '1'); openPause(); } }, store.get('sound', '1') === '1' ? '🔊 Звук: вкл' : '🔇 Звук: выкл'),
         h('button', { class: 'btn', onclick: function () { store.set('vib', store.get('vib', '1') === '1' ? '0' : '1'); openPause(); } }, store.get('vib', '1') === '1' ? '📳 Вибрация: вкл' : '📴 Вибрация: выкл'),
+        h('button', { class: 'btn', onclick: function () { store.set('mode3d', want3D() ? '0' : '1'); openPause(); } }, want3D() ? '🧊 3D-режим: вкл' : '🧊 3D-режим: выкл'),
         h('button', { class: 'btn', onclick: function () { store.set('lowgfx', store.get('lowgfx', '0') === '1' ? '0' : '1'); openPause(); alert('Применится в следующем бою'); } }, store.get('lowgfx', '0') === '1' ? '🔋 Лёгкая графика: вкл' : '🔋 Лёгкая графика: выкл'),
         h('button', { class: 'btn', onclick: function () { store.set('ctl-flip', store.get('ctl-flip', '0') === '1' ? '0' : '1'); openPause(); alert('Раскладка поменяется в следующем бою'); } }, store.get('ctl-flip', '0') === '1' ? '🖐 Раскладка: для левши' : '🖐 Раскладка: обычная'),
         h('button', { class: 'btn', onclick: function () { var v = +store.get('ctl-size', '100'); store.set('ctl-size', String(v >= 120 ? 80 : v + 10)); openPause(); alert('Размер кнопок изменится в следующем бою'); } }, '🔘 Размер кнопок: ' + store.get('ctl-size', '100') + '%'),
@@ -3337,7 +3415,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       rot = chh > cw; VW = rot ? chh : cw; VH = rot ? cw : chh;
       ZOOM = clamp(VH / 380, 0.85, phone.hasAttribute('data-pc') ? 2.4 : 1.5); DPR = store.get('lowgfx', '0') === '1' ? 1 : Math.min(2, window.devicePixelRatio || 1);
       C0 = { card: cssv('--os-card'), line: cssv('--os-line') };
-      if (!BG) BG = makeBG();
+      if (!BG) BG = makeBG(); if (want3D()) load3D();
       cv = h('canvas', { width: Math.round(VW * DPR), height: Math.round(VH * DPR), style: 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none' });
       g = cv.getContext('2d');
       cv.addEventListener('pointerdown', function (e) { if (e.pointerType === 'mouse') atkHeld = true; });
@@ -3383,7 +3461,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       }
       ov = h('div', { style: 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.62);padding:12px;box-sizing:border-box;z-index:5' });
       btns = { sk: [s1, s2, s3], heal: heal, item: itemB };
-      box = h('div', { style: boxStyle(cw) }, cv, joy, atk, s1, s2, s3, heal, recB, itemB, pingB, shopB, pauseB, chatB, chatOv, ov);
+      box = h('div', { style: boxStyle(cw) }, cv3 || null, cv, joy, atk, s1, s2, s3, heal, recB, itemB, pingB, shopB, pauseB, chatB, chatOv, ov);
       [[atk, 'Пробел'], [s1, '1'], [s2, '2'], [s3, '3'], [heal, 'F'], [recB, 'R'], [itemB, 'E'], [pingB, 'G'], [shopB, 'B'], [pauseB, 'P'], [chatB, 'C'], [joy, 'WASD']].forEach(function (q) { if (q[0]) q[0].setAttribute('data-key', q[1]); });
       box.addEventListener('contextmenu', function (e) { e.preventDefault(); });
       el.replaceChildren(box);
