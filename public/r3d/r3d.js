@@ -43,23 +43,23 @@
     function human(o) {
       var W = o.W || 1, sc = o.scale || 1, g = new T.Group(), body = pivot(g, 0, 0, 0), TC = o.team < 2 ? TEAMC[o.team] : { m: '#e0b43a', d: '#8a6a1a', l: '#ffe9a8' };
       var ring = shadowRing(g, 12 * sc, o.ring);
-      var legL = pivot(body, -3.6, 11), legR = pivot(body, 3.6, 11);
-      [legL, legR].forEach(function (l) { add(l, BOX, o.legs || '#4a4452', 4.6, 11, 5.2, 0, -5.5, 0); add(l, BOX, '#2f2a36', 5, 3, 7, 0, -10, 1); });
-      var Wd = 15 * W;
-      add(body, BOX, o.b, Wd, 15, 9.5, 0, 18.5, 0); add(body, BOX, TC.m, Wd + .5, 2.4, 10, 0, 15.5, 0);
-      if (o.cape) add(body, BOX, TC.d, Wd * .85, 17, 1.6, 0, 18, -5.4);
-      var armL = pivot(body, -(Wd / 2 + 2.4), 25), armR = pivot(body, Wd / 2 + 2.4, 25);
-      [armL, armR].forEach(function (a) { add(a, BOX, o.b, 4, 11, 4, 0, -5.5, 0); add(a, SPH, o.sk, 2.6, 2.6, 2.6, 0, -12, 0); });
-      if (W > 1.05) [armL, armR].forEach(function (a) { add(a, SPH, o.a, 5, 5, 5, 0, 1, 0); });
-      add(body, SPH, o.sk, 7.4, 7.4, 7.4, 0, 32, 0); add(body, SPH, '#1b1b22', 1.1, 1.1, 1.1, -2.6, 33, 6.7); add(body, SPH, '#1b1b22', 1.1, 1.1, 1.1, 2.6, 33, 6.7);
+      var legL = pivot(body, -2.5, 11), legR = pivot(body, 2.5, 11);
+      [legL, legR].forEach(function (l) { add(l, BOX, o.legs || '#4a4452', 3.2, 11, 3.6, 0, -5.5, 0); add(l, BOX, '#2f2a36', 3.6, 2.6, 5.4, 0, -10, 1); });
+      var Wd = 10.5 * W;
+      add(body, BOX, o.b, Wd, 16, 6.4, 0, 19, 0); add(body, BOX, TC.m, Wd + .4, 2, 6.8, 0, 15.5, 0);
+      if (o.cape) add(body, BOX, TC.d, Wd * .85, 18, 1.3, 0, 18, -3.8);
+      var armL = pivot(body, -(Wd / 2 + 1.6), 26), armR = pivot(body, Wd / 2 + 1.6, 26);
+      [armL, armR].forEach(function (a) { add(a, BOX, o.b, 2.7, 11.5, 2.7, 0, -5.7, 0); add(a, SPH, o.sk, 1.9, 1.9, 1.9, 0, -12.2, 0); });
+      if (W > 1.05) [armL, armR].forEach(function (a) { add(a, SPH, o.a, 3.4, 3.4, 3.4, 0, 1, 0); });
+      add(body, SPH, o.sk, 5.6, 6, 5.6, 0, 33, 0); add(body, SPH, '#1b1b22', .9, .9, .9, -2, 33.6, 5); add(body, SPH, '#1b1b22', .9, .9, .9, 2, 33.6, 5);
       var hat = o.hat;
-      if (o.hair && hat !== 'hood') add(body, HEMI, o.hair, 8, 8.3, 8.3, 0, 32.6, -.4);
-      if (hat === 'wiz') { add(body, CYL, o.a, 11, .8, 11, 0, 38.2, 0); add(body, CONE, o.a, 8, 18, 8, 0, 47, 0); }
-      else if (hat === 'hood') add(body, HEMI, o.a, 8.9, 9.4, 9, 0, 31.5, -.8);
-      else if (hat === 'helm' || hat === 'horn') { add(body, HEMI, o.helm || '#aab4c0', 8.2, 8.4, 8.2, 0, 33, 0); if (hat === 'horn') { [-1, 1].forEach(function (s) { var hn = add(body, CONE, '#f1e6c8', 2.2, 8, 2.2, s * 8, 39, 0); hn.rotation.z = -s * .6; }); } }
-      else if (hat === 'crown') { add(body, CYL, '#f2c230', 6.4, 4, 6.4, 0, 39.5, 0, '#503a00'); [-1, 0, 1].forEach(function (s) { add(body, CONE, '#f2c230', 1.8, 4, 1.8, s * 4, 43.5, 0, '#503a00'); }); }
-      else if (hat === 'cap') { add(body, HEMI, o.a, 8.1, 8, 8.1, 0, 33.4, 0); add(body, BOX, o.a, 9, .9, 5, 0, 33.4, 6.5); }
-      else if (hat === 'band') add(body, CYL, o.a, 7.9, 1.6, 7.9, 0, 35, 0);
+      if (o.hair && hat !== 'hood') add(body, HEMI, o.hair, 6, 6.4, 6.2, 0, 33.6, -.3);
+      if (hat === 'wiz') { add(body, CYL, o.a, 8.4, .8, 8.4, 0, 38.6, 0); add(body, CONE, o.a, 6, 18, 6, 0, 47.4, 0); }
+      else if (hat === 'hood') add(body, HEMI, o.a, 6.8, 7.2, 6.8, 0, 32.5, -.6);
+      else if (hat === 'helm' || hat === 'horn') { add(body, HEMI, o.helm || '#aab4c0', 6.2, 6.4, 6.2, 0, 33.8, 0); if (hat === 'horn') { [-1, 1].forEach(function (s) { var hn = add(body, CONE, '#f1e6c8', 2.2, 8, 2.2, s * 6, 39.4, 0); hn.rotation.z = -s * .6; }); } }
+      else if (hat === 'crown') { add(body, CYL, '#f2c230', 5, 4, 5, 0, 39.5, 0, '#503a00'); [-1, 0, 1].forEach(function (s) { add(body, CONE, '#f2c230', 1.8, 4, 1.8, s * 4, 43.5, 0, '#503a00'); }); }
+      else if (hat === 'cap') { add(body, HEMI, o.a, 6.1, 6, 6.1, 0, 34.2, 0); add(body, BOX, o.a, 7, .9, 4, 0, 34.2, 5); }
+      else if (hat === 'band') add(body, CYL, o.a, 6, 1.4, 6, 0, 35.2, 0);
       var wp = pivot(armR, 0, -12, 0);
       if (o.weapon === 'staff') { add(wp, CYL, '#6b4a2b', .9, 34, .9, 0, 6, 0); add(wp, SPH, o.a, 3.6, 3.6, 3.6, 0, 24, 0, o.a); }
       else if (o.weapon === 'spear') { wp.rotation.x = 1.0; add(wp, CYL, '#8a6a3a', .8, 24, .8, 0, 8, 0); add(wp, CONE, '#dfe5ec', 1.6, 6, 1.6, 0, 22, 0); }
