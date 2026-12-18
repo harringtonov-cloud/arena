@@ -20,6 +20,8 @@ const tx = (ws, o) => ws.send(JSON.stringify(o));
   const A = await post('/api/auth', { mode: 'reg', name: 'Анна', pass: 'secret1' }), B = await post('/api/auth', { mode: 'reg', name: 'Борис', pass: 'secret2' }), C = await post('/api/auth', { mode: 'reg', name: 'Вера', pass: 'secret3' }), D = await post('/api/auth', { mode: 'reg', name: 'Дима', pass: 'secret4' });
   assert(A.token && B.token && C.token && D.token, 'регистрация');
 
+  // замер задержки: сервер возвращает метку, а в снимке героя есть скорость (для предсказания на клиенте)
+  { const w = await sock(); tx(w, { t: 'rtt', c: 12345 }); await until(() => w.msgs.some(m => m.t === 'rtt' && m.c === 12345)); w.close(); }
   // смена пароля по сети
   assert.equal((await post('/api/passwd', { old: 'wrongpass', pass: 'newsecret' }, A.token)).err, 'Старый пароль неверный');
   const pw = await post('/api/passwd', { old: 'secret1', pass: 'newsecret' }, A.token); assert.equal(pw.ok, 1, 'пароль сменён');
