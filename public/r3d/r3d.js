@@ -4,7 +4,7 @@
   'use strict';
   window.Arena3D = function (A) {
     var T = THREE, WH = A.WH, LW = A.LW, LH = A.LH, TEAMC = A.TEAMC, HEROES = A.HEROES;
-    var renderer = new T.WebGLRenderer({ canvas: A.canvas, antialias: true, powerPreference: 'high-performance' });
+    var renderer = new T.WebGLRenderer({ canvas: A.canvas, antialias: A.aa !== false, powerPreference: 'high-performance' });
     renderer.setClearColor(0x0f1a2a, 1);
     var scene = new T.Scene(), FOV = 36, TAN = Math.tan(FOV * Math.PI / 360), camera = new T.PerspectiveCamera(FOV, 2, 30, 3000);
     scene.fog = new T.Fog(0x0f1a2a, 900, 1700);

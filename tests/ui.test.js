@@ -93,9 +93,8 @@ async function player(browser, name) {
   await a.getByRole('button', { name: 'Пауза' }).click();
   await a.getByRole('button', { name: /Раскладка: обычная/ }).click(); await a.getByRole('button', { name: /Раскладка: для левши/ }).waitFor({ timeout: 3000 });
   await a.getByRole('button', { name: /Размер кнопок: 100%/ }).click(); await a.getByRole('button', { name: /Размер кнопок: 110%/ }).waitFor({ timeout: 3000 });
-  await a.getByRole('button', { name: /Лёгкая графика: выкл/ }).click(); await a.getByRole('button', { name: /Лёгкая графика: вкл/ }).waitFor({ timeout: 3000 });
   await a.getByRole('button', { name: /Вибрация: вкл/ }).waitFor({ timeout: 3000 });
-  await a.getByRole('button', { name: /3D-режим: вкл/ }).click(); await a.getByRole('button', { name: /3D-режим: выкл/ }).waitFor({ timeout: 3000 }); await a.getByRole('button', { name: /3D-режим: выкл/ }).click(); await a.getByRole('button', { name: /3D-режим: вкл/ }).waitFor({ timeout: 3000 });
+  await a.getByRole('button', { name: /Графика: / }).click(); await a.getByRole('button', { name: /Графика: Низкая/ }).waitFor({ timeout: 3000 }); await a.getByRole('button', { name: /Графика: / }).click(); await a.getByRole('button', { name: /Графика: Средняя/ }).waitFor({ timeout: 3000 });
   await a.getByRole('button', { name: 'Продолжить' }).click();
   // лавка: без лимита покупок, предметы покупаются повторно
   await a.evaluate(() => { const o = [...document.querySelectorAll('button')].find(x => x.textContent === 'Лавка'); o && o.click(); });

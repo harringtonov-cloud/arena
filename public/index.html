@@ -100,6 +100,10 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
 .x { width: 36px; height: 36px; border-radius: 50%; border: 0; background: none; color: var(--os-sub); font-size: 22px; cursor: pointer; }
 .empty { color: var(--os-sub); text-align: center; margin: 40px 0; }
 
+.gb { transition: transform .08s ease, filter .08s ease, box-shadow .08s ease; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.gb.dn { transform: scale(.87); filter: brightness(1.3); box-shadow: 0 0 0 4px rgba(255,255,255,.28), 0 1px 3px rgba(0,0,0,.5) !important; }
+.btn { transition: transform .08s ease, filter .08s ease; -webkit-tap-highlight-color: transparent; }
+.btn:active { transform: scale(.95); filter: brightness(1.12); }
 .btn { height: 44px; padding: 0 20px; border-radius: 22px; border: 1px solid var(--os-line); background: var(--os-card); color: var(--os-fg); font: 500 15px var(--fu); cursor: pointer; }
 .btn.primary { background: var(--os-acc); color: var(--os-on-acc); border-color: transparent; }
 .in { height: 44px; border-radius: 14px; border: 1px solid var(--os-line); background: var(--os-card); color: var(--os-fg); padding: 0 14px; font: 400 15px var(--fu); min-width: 0; }
@@ -2379,7 +2383,22 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     var LW = WH, LH = WW, BG = null, ZOOM = 1, DPR = 1, rot = false, cam = { x: 0, y: 0, w: 1, h: 1 };
     /* 3D-режим: three.js грузится при первом бое; если не вышло (нет WebGL, нет сети), играем в 2D */
     var cv3 = null, R3 = null, M3 = 'idle';
-    function want3D() { return store.get('mode3d', '1') === '1'; }
+    /* графика: Авто / Низкая (2D, лёгкая) / Средняя (3D) / Высокая (3D, чёткая). В «Авто» игра сама снижает качество, если кадров мало */
+    var GFXN = { auto: 'Авто', low: 'Низкая', mid: 'Средняя', high: 'Высокая' }, gfxAuto = null, fpsT = 0, fpsN = 0, fpsBad = 0, fpsWarm = 0;
+    function gfxPref() { var v = store.get('gfx', ''); return GFXN[v] ? v : (store.get('lowgfx', '0') === '1' ? 'low' : 'auto'); }
+    function gfxGuess() { var mem = navigator.deviceMemory || 4, cores = navigator.hardwareConcurrency || 4; return mem <= 2 || cores <= 2 ? 'low' : (cores >= 8 && mem >= 4) || phone.hasAttribute('data-pc') ? 'high' : 'mid'; }
+    function gfxLevel() { var p = gfxPref(); return p !== 'auto' ? p : (gfxAuto || gfxGuess()); }
+    function gfxDpr() { var d = window.devicePixelRatio || 1, l = gfxLevel(); return l === 'high' ? Math.min(2, d) : l === 'mid' ? Math.min(1.5, d) : 1; }
+    function want3D() { return gfxLevel() !== 'low'; }
+    function fpsWatch() {
+      if (gfxPref() !== 'auto' || gfxLevel() === 'low') return;
+      var now = performance.now(); if (!fpsT || now - fpsT > 1500) { fpsT = now; fpsN = 0; fpsWarm = 0; return; } fpsN++;
+      if (now - fpsT >= 2000) {
+        var f = fpsN * 1000 / (now - fpsT); fpsT = now; fpsN = 0; if (++fpsWarm < 3) return;
+        fpsBad = f < 36 ? fpsBad + 1 : 0;
+        if (fpsBad >= 2) { fpsBad = 0; fpsWarm = 0; gfxAuto = gfxLevel() === 'high' ? 'mid' : 'low'; feed('Графика снижена для плавности: ' + GFXN[gfxAuto]); relayout(); }
+      }
+    }
     function load3D() {
       if (M3 !== 'idle') return; M3 = 'loading';
       if (window.THREE && window.Arena3D) { M3 = 'have'; return; }
@@ -2388,7 +2407,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     }
     function ensure3D() {
       if (R3) return true; if (M3 === 'idle') { load3D(); return false; } if (M3 !== 'have') return false;
-      try { cv3 = cv3 || h('canvas', { style: 'position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none' }); R3 = window.Arena3D({ canvas: cv3, BG: BG, LW: LW, LH: LH, WH: WH, TEAMC: TEAMC, HEROES: HEROES }); if (box && !cv3.isConnected) box.insertBefore(cv3, cv); return true; }
+      try { cv3 = cv3 || h('canvas', { style: 'position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none' }); R3 = window.Arena3D({ aa: gfxLevel() === 'high', canvas: cv3, BG: BG, LW: LW, LH: LH, WH: WH, TEAMC: TEAMC, HEROES: HEROES }); if (box && !cv3.isConnected) box.insertBefore(cv3, cv); return true; }
       catch (e) { M3 = 'fail'; R3 = null; return false; }
     }
     var TEAMC = [{ m: '#3b82f6', d: '#1e4fa8', l: '#a9ceff' }, { m: '#e5484d', d: '#a02328', l: '#ffb9b6' }];
@@ -2829,7 +2848,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       if (TUT[T.i][1]) { if (TUT[T.i][1](P, T.start)) { T.i++; T.start = { x: P.x, y: P.y }; } } else if (!T.fin) { T.fin = G.t; } else if (G.t - T.fin > 900) { T.el.remove(); T.i = 99; store.set('tutdone', '1'); }
     }
     function draw() {
-      sfxTick(); tutTick();
+      sfxTick(); tutTick(); fpsWatch();
       if (want3D() && ensure3D()) { try { draw3D(); return; } catch (e) { try { console.error(e); } catch (x) {} M3 = 'fail'; R3 = null; if (cv3) cv3.style.display = 'none'; } }
       if (cv3) cv3.style.display = 'none';
       var P = G.P, z = ZOOM, vw = VW / z, vh = VH / z, px = WH - P.y, py = P.x;
@@ -3008,8 +3027,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
         phone.hasAttribute('data-pc') ? h('div', { style: 'text-align:left;font-size:12px;color:var(--os-sub);line-height:1.6' }, 'Клавиши: WASD/стрелки — движение, Пробел — атака, 1 2 3 — умения, F — лечение, E — предмет, R — возврат, G — сигнал, B — лавка, P — меню, C — чат. Мышью: нажимайте кнопки, умения можно тянуть для прицела.') : null,
         h('button', { class: 'btn', onclick: function () { store.set('sound', store.get('sound', '1') === '1' ? '0' : '1'); openPause(); } }, store.get('sound', '1') === '1' ? '🔊 Звук: вкл' : '🔇 Звук: выкл'),
         h('button', { class: 'btn', onclick: function () { store.set('vib', store.get('vib', '1') === '1' ? '0' : '1'); openPause(); } }, store.get('vib', '1') === '1' ? '📳 Вибрация: вкл' : '📴 Вибрация: выкл'),
-        h('button', { class: 'btn', onclick: function () { store.set('mode3d', want3D() ? '0' : '1'); openPause(); } }, want3D() ? '🧊 3D-режим: вкл' : '🧊 3D-режим: выкл'),
-        h('button', { class: 'btn', onclick: function () { store.set('lowgfx', store.get('lowgfx', '0') === '1' ? '0' : '1'); openPause(); alert('Применится в следующем бою'); } }, store.get('lowgfx', '0') === '1' ? '🔋 Лёгкая графика: вкл' : '🔋 Лёгкая графика: выкл'),
+        h('button', { class: 'btn', onclick: function () { var o = ['auto', 'low', 'mid', 'high'], c = o.indexOf(gfxPref()); store.set('gfx', o[(c + 1) % 4]); gfxAuto = null; fpsT = 0; if (!want3D() && cv3) cv3.style.display = 'none'; relayout(); openPause(); } }, '🎨 Графика: ' + GFXN[gfxPref()] + (gfxPref() === 'auto' ? ' (' + GFXN[gfxLevel()] + ')' : '') + ' — нажмите, чтобы сменить'),
         h('button', { class: 'btn', onclick: function () { store.set('ctl-flip', store.get('ctl-flip', '0') === '1' ? '0' : '1'); openPause(); alert('Раскладка поменяется в следующем бою'); } }, store.get('ctl-flip', '0') === '1' ? '🖐 Раскладка: для левши' : '🖐 Раскладка: обычная'),
         h('button', { class: 'btn', onclick: function () { var v = +store.get('ctl-size', '100'); store.set('ctl-size', String(v >= 120 ? 80 : v + 10)); openPause(); alert('Размер кнопок изменится в следующем бою'); } }, '🔘 Размер кнопок: ' + store.get('ctl-size', '100') + '%'),
         h('button', { class: 'btn', style: G.t < 10800 ? 'opacity:.5' : '', onclick: function () { if (G.t < 10800) { alert('Сдаться можно после 3-й минуты боя'); return; } if (!confirm('Сдаться?')) return; if (G.net) { netSend({ t: 'surrender' }); closeOv(); } else { G.over = 2; closeOv(); } } }, '🏳️ Сдаться'),
@@ -3066,7 +3084,11 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     }
     function rb(txt, pos, size, label, bg, bd) {
       if (/bottom:/.test(pos)) { var f = ctlF(); pos = ctlPos(pos, f); size = Math.round(size * f); }
-      return h('button', { 'aria-label': label, style: 'position:absolute;border-radius:50%;border:3px solid ' + (bd || 'rgba(255,255,255,.6)') + ';background:' + (bg || 'rgba(18,24,34,.74)') + ';color:#fff;font:700 11px var(--fu);padding:0;cursor:pointer;touch-action:none;box-shadow:0 2px 8px rgba(0,0,0,.45);width:' + size + 'px;height:' + size + 'px;' + pos }, txt);
+      var b = h('button', { 'aria-label': label, class: 'gb', style: 'position:absolute;border-radius:50%;border:3px solid ' + (bd || 'rgba(255,255,255,.6)') + ';background:' + (bg || 'rgba(18,24,34,.74)') + ';color:#fff;font:700 11px var(--fu);padding:0;cursor:pointer;touch-action:none;box-shadow:0 2px 8px rgba(0,0,0,.45);width:' + size + 'px;height:' + size + 'px;' + pos }, txt);
+      function dn(on) { return function () { b.classList.toggle('dn', on); }; }
+      b.addEventListener('pointerdown', dn(true)); ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (n) { b.addEventListener(n, dn(false)); });
+      b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      return b;
     }
     function portrait(key, skn) {
       var p = h('canvas', { width: 180, height: 220, style: 'width:90px;height:110px;flex:none;border-radius:14px;background:linear-gradient(#d5ecc9,#8cc183)' });
@@ -3401,7 +3423,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       if (!G || !G.live || !box || !cv || el.hidden) return;
       var cw = el.clientWidth, chh = el.clientHeight; if (!cw || !chh) return;
       rot = chh > cw; VW = rot ? chh : cw; VH = rot ? cw : chh;
-      ZOOM = clamp(VH / 380, 0.85, phone.hasAttribute('data-pc') ? 2.4 : 1.5); DPR = store.get('lowgfx', '0') === '1' ? 1 : Math.min(2, window.devicePixelRatio || 1);
+      ZOOM = clamp(VH / 380, 0.85, phone.hasAttribute('data-pc') ? 2.4 : 1.5); DPR = gfxDpr();
       cv.width = Math.round(VW * DPR); cv.height = Math.round(VH * DPR);
       box.style.cssText = boxStyle(cw);
       if (!G.net) draw();
@@ -3413,7 +3435,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       el.style.overflow = 'hidden';
       var cw = el.clientWidth || 360, chh = el.clientHeight || 620;
       rot = chh > cw; VW = rot ? chh : cw; VH = rot ? cw : chh;
-      ZOOM = clamp(VH / 380, 0.85, phone.hasAttribute('data-pc') ? 2.4 : 1.5); DPR = store.get('lowgfx', '0') === '1' ? 1 : Math.min(2, window.devicePixelRatio || 1);
+      ZOOM = clamp(VH / 380, 0.85, phone.hasAttribute('data-pc') ? 2.4 : 1.5); DPR = gfxDpr();
       C0 = { card: cssv('--os-card'), line: cssv('--os-line') };
       if (!BG) BG = makeBG(); if (want3D()) load3D();
       cv = h('canvas', { width: Math.round(VW * DPR), height: Math.round(VH * DPR), style: 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none' });
@@ -3430,7 +3452,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       joy.addEventListener('pointerup', jend); joy.addEventListener('pointercancel', jend);
       var atk = rb('Атака', 'right:18px;bottom:16px;font-size:14px', 80, 'Атака', 'rgba(190,55,55,.82)', '#ffb3a8');
       atk.addEventListener('pointerdown', function (e) { atkHeld = true; try { atk.setPointerCapture(e.pointerId); } catch (x) {} });
-      atk.addEventListener('pointerup', function () { atkHeld = false; }); atk.addEventListener('pointercancel', function () { atkHeld = false; });
+      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (n) { atk.addEventListener(n, function () { atkHeld = false; }); });
       var s1 = rb('', 'right:110px;bottom:18px', 54, 'Умение 1', 'rgba(40,90,180,.8)', '#a9ceff'), s2 = rb('', 'right:100px;bottom:80px', 54, 'Умение 2', 'rgba(40,90,180,.8)', '#a9ceff'), s3 = rb('', 'right:34px;bottom:108px', 58, 'Ультимейт', 'rgba(170,110,10,.85)', '#ffd34d');
       [s1, s2, s3].forEach(function (b, i) {
         var st = null;
@@ -3514,6 +3536,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     }
     function netMsg(e) {
       var m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (m.t === 'rtt') { var rr = performance.now() - m.c; NET.rtt = NET.rtt ? NET.rtt * .7 + rr * .3 : rr; return; }
       if (m.t === 'reward') { var rp0 = SV.rp | 0; setSave(m.save); NET.rew = { gain: m.gain | 0, d: (SV.rp | 0) - rp0 }; rewPaint(); }
       if (m.t === 'afk') { try { alert('Вы долго не двигались: героя забрал бот, очки рейтинга сняты.'); } catch (e) {} }
       else if (m.t === 'ping') { if (G) addPing(NET.flip ? WW - m.x : m.x, NET.flip ? WH - m.y : m.y, m.k, m.n); }
@@ -3525,7 +3548,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       else if (m.t === 'replay') startReplay(m.f);
     }
     function netSnap(m) {
-      NET.buf.push({ at: performance.now(), s: m }); if (NET.buf.length > 8) NET.buf.shift();
+      var nw = performance.now(); if (NET.lastAt) { var dd = Math.min(300, nw - NET.lastAt); NET.ia = NET.ia ? NET.ia * .9 + dd * .1 : dd; NET.jt = (NET.jt || 0) * .9 + Math.abs(dd - NET.ia) * .1; } NET.lastAt = nw;
+      NET.buf.push({ at: nw, s: m }); if (NET.buf.length > 12) NET.buf.shift();
       var fl = NET.flip;
       (m.ev || []).forEach(function (v) {
         if (v.a === 'feed') { feed(v.t); return; }
@@ -3585,11 +3609,32 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       G.P = NET.L[NET.me] || G.P;
       for (var id in NET.L) if (!S.u.some(function (d) { return d.i == id; })) delete NET.L[id];
     }
+    /* предсказание своего героя: показываем его там, где он будет с учётом задержки сети; расхождение с сервером сглаживается */
+    function netPredict(b) {
+      var me = NET.L[NET.me], L = b[b.length - 1]; if (!me || !L || NET.spec || NET.rpt || me.dead || !(me.sp > 0)) return;
+      if (!L.m) { L.m = {}; L.s.u.forEach(function (d) { L.m[d.i] = d; }); }
+      var d = L.m[NET.me]; if (!d) return; var fl = NET.flip, bx = fl ? WW - d.x : d.x, by = fl ? WH - d.y : d.y;
+      var lx = jx + (keys.d || keys.ArrowRight ? 1 : 0) - (keys.a || keys.ArrowLeft ? 1 : 0), ly = jy + (keys.s || keys.ArrowDown ? 1 : 0) - (keys.w || keys.ArrowUp ? 1 : 0), vx = ly, vy = -lx, m = Math.hypot(vx, vy);
+      if (m > 1) { vx /= m; vy /= m; } else if (m < .08) { vx = 0; vy = 0; }
+      var lead = Math.min(.22, ((performance.now() - L.at) + (NET.rtt || 0) / 2) / 1000), k = spd(me) * 60 * lead, po = me.po || (me.po = { x: 0, y: 0 });
+      po.x += (vx * k - po.x) * .3; po.y += (vy * k - po.y) * .3;
+      me.x = clamp(bx + po.x, 12, WW - 12); me.y = clamp(by + po.y, 12, WH - 12);
+    }
+    /* задержка до сервера и кадры в секунду: маленькая надпись над счётом */
+    function netPing() {
+      var nw = performance.now(); if (!NET.pgT) NET.pgT = nw; NET.pgN = (NET.pgN || 0) + 1;
+      if (nw - NET.pgT < 1000) return; var fps = Math.round(NET.pgN * 1000 / (nw - NET.pgT)); NET.pgT = nw; NET.pgN = 0;
+      NET.rt0 = NET.rt0 || 0; if (nw - NET.rt0 > 2000) { NET.rt0 = nw; netSend({ t: 'rtt', c: nw }); }
+      if (!box) return; if (!NET.pg || !NET.pg.isConnected) { NET.pg = h('div', { style: 'position:absolute;top:44px;left:50%;transform:translateX(-50%);font:600 11px var(--fu);pointer-events:none;text-shadow:0 1px 2px #000;z-index:5' }); box.appendChild(NET.pg); }
+      var r = Math.round(NET.rtt || 0); NET.pg.style.color = !NET.rtt ? '#ccd' : r < 120 ? '#8ef0a8' : r < 250 ? '#ffe066' : '#ff8a80'; NET.pg.textContent = '📶 ' + (NET.rtt ? r + ' мс' : '…') + ' · ' + fps + ' к/с';
+    }
     function netStep() {
       var b = NET.buf; if (!b.length) return;
       if (b.length === 1) netApply(b[0], b[0], 1);
-      else { var rt = performance.now() - 100, i = b.length - 2; while (i > 0 && b[i].at > rt) i--; netApply(b[i], b[i + 1], clamp((rt - b[i].at) / Math.max(1, b[i + 1].at - b[i].at), 0, 1)); }
+      else { var tg = clamp((NET.ia || 50) * 1.4 + (NET.jt || 0) * 3, 100, 360); NET.dl = NET.dl ? NET.dl + (tg - NET.dl) * .05 : 100; var rt = performance.now() - NET.dl, i = b.length - 2; while (i > 0 && b[i].at > rt) i--; netApply(b[i], b[i + 1], clamp((rt - b[i].at) / Math.max(1, b[i + 1].at - b[i].at), 0, 1)); }
+      netPredict(b);
       if (!G.P) return;
+      netPing();
       G.fx.forEach(function (f) { f.life--; }); G.fx = G.fx.filter(function (f) { return f.life > 0; });
       G.tx.forEach(function (f) { f.life--; }); G.tx = G.tx.filter(function (f) { return f.life > 0; });
       G.feed.forEach(function (f) { f.life--; }); G.feed = G.feed.filter(function (f) { return f.life > 0; });
