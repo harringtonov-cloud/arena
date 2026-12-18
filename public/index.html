@@ -2407,7 +2407,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
     }
     function ensure3D() {
       if (R3) return true; if (M3 === 'idle') { load3D(); return false; } if (M3 !== 'have') return false;
-      try { cv3 = cv3 || h('canvas', { style: 'position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none' }); R3 = window.Arena3D({ aa: gfxLevel() === 'high', canvas: cv3, BG: BG, LW: LW, LH: LH, WH: WH, TEAMC: TEAMC, HEROES: HEROES }); if (box && !cv3.isConnected) box.insertBefore(cv3, cv); return true; }
+      try { cv3 = cv3 || h('canvas', { style: 'position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none' }); R3 = window.Arena3D({ SKINS: SKINS, aa: gfxLevel() === 'high', canvas: cv3, BG: BG, LW: LW, LH: LH, WH: WH, TEAMC: TEAMC, HEROES: HEROES }); if (box && !cv3.isConnected) box.insertBefore(cv3, cv); return true; }
       catch (e) { M3 = 'fail'; R3 = null; return false; }
     }
     var TEAMC = [{ m: '#3b82f6', d: '#1e4fa8', l: '#a9ceff' }, { m: '#e5484d', d: '#a02328', l: '#ffb9b6' }];
