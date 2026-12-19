@@ -2403,7 +2403,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, #status:focus
       if (M3 !== 'idle') return; M3 = 'loading';
       if (window.THREE && window.Arena3D) { M3 = 'have'; return; }
       function ld(src, ok) { var sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = function () { M3 = 'fail'; }; document.head.appendChild(sc); }
-      ld('/r3d/three.min.js', function () { ld('/r3d/r3d.js', function () { M3 = 'have'; }); });
+      ld('/r3d/three.min.js', function () { var done = function () { ld('/r3d/r3d.js', function () { M3 = 'have'; }); }; var sc = document.createElement('script'); sc.src = '/r3d/gltf.js'; sc.onload = done; sc.onerror = done; document.head.appendChild(sc); });
     }
     function ensure3D() {
       if (R3) return true; if (M3 === 'idle') { load3D(); return false; } if (M3 !== 'have') return false;
