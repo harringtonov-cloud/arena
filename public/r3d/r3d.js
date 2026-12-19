@@ -4,8 +4,9 @@
   'use strict';
   window.Arena3D = function (A) {
     var T = THREE, WH = A.WH, LW = A.LW, LH = A.LH, TEAMC = A.TEAMC, HEROES = A.HEROES;
+    T.ColorManagement.legacyMode = false;
     var renderer = new T.WebGLRenderer({ canvas: A.canvas, antialias: A.aa !== false, powerPreference: 'high-performance' });
-    renderer.setClearColor(0x0f1a2a, 1);
+    renderer.outputEncoding = T.sRGBEncoding; renderer.setClearColor(0x0f1a2a, 1);
     var scene = new T.Scene(), FOV = 36, TAN = Math.tan(FOV * Math.PI / 360), camera = new T.PerspectiveCamera(FOV, 2, 30, 3000);
     scene.fog = new T.Fog(0x0f1a2a, 900, 1700);
     scene.add(new T.HemisphereLight(0xffffff, 0x7f8da0, .9));
@@ -23,7 +24,7 @@
     function shadowRing(g, r, col) { var s = new T.Mesh(CIRC, SHM); s.scale.set(r, 1, r); s.position.y = .4; g.add(s); var ring = null; if (col) { ring = new T.Mesh(RING, RM(col)); ring.scale.set(r + 2, 1, r + 2); ring.position.y = .6; g.add(ring); } return ring; }
 
     /* земля: готовая карта из 2D-режима */
-    var tex = new T.CanvasTexture(A.BG); tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    var tex = new T.CanvasTexture(A.BG); tex.encoding = T.sRGBEncoding; tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     var ground = new T.Mesh(new T.PlaneGeometry(LW, LH), new T.MeshBasicMaterial({ map: tex })); ground.rotation.x = -Math.PI / 2; ground.position.set(LW / 2, 0, LH / 2); scene.add(ground);
     var apron = new T.Mesh(new T.PlaneGeometry(LW + 1600, LH + 1600), new T.MeshBasicMaterial({ color: 0x1d3b2b })); apron.rotation.x = -Math.PI / 2; apron.position.set(LW / 2, -1, LH / 2); scene.add(apron);
     /* лес по краям */
@@ -67,7 +68,54 @@
       g.scale.setScalar(sc);
       return { g: g, body: body, legL: legL, legR: legR, armR: armR, armL: armL, ring: ring, sc: sc, kind: 'human', top: (o.top || 50) };
     }
+
+    /* настоящая анимированная модель героя (скелет): грузится один раз, остальное — перекраска и аксессуары */
+    var UVNAME = /vMapUv/.test(T.ShaderLib.standard.fragmentShader + T.ShaderChunk.map_fragment) ? 'vMapUv' : 'vUv';
+    var REAL = null, tq = new T.Quaternion(), tq2 = new T.Quaternion(), tv = new T.Vector3(), AX = new T.Vector3(1, 0, 0), AZ = new T.Vector3(0, 0, 1);
+    if (window.GLTFLoader && A.real !== false) { try { new window.GLTFLoader().load((A.base || '/r3d/') + 'hero.glb', function (gl) { REAL = gl; }, undefined, function () {}); } catch (e) {} }
+    function bone(root, n) { return root.getObjectByName('mixamorig' + n) || root.getObjectByName('mixamorig:' + n); }
+    function hatFor(o) {
+      var g = new T.Group(), a = o.a, h = o.hat;
+      if (h === 'wiz') { add(g, CYL, a, 6.6, .5, 6.6, 0, 2.2, 0); add(g, CONE, a, 4.3, 12, 4.3, 0, 8.4, 0); }
+      else if (h === 'horn') { [-1, 1].forEach(function (q) { var hn = add(g, CONE, '#f1e6c8', 1.1, 5.5, 1.1, q * 3.7, 3.2, 0); hn.rotation.z = -q * .6; }); }
+      else if (h === 'crown') { add(g, CYL, '#f2c230', 3.1, 2.2, 3.1, 0, 3.9, 0, '#503a00'); [-1, 0, 1].forEach(function (q) { add(g, CONE, '#f2c230', .9, 2.4, .9, q * 2, 5.8, 0, '#503a00'); }); }
+      else if (h === 'hood') add(g, HEMI, a, 4.4, 4.6, 4.5, 0, .2, -.2);
+      else if (h === 'band') add(g, CYL, a, 3.6, .9, 3.6, 0, 1.6, 0);
+      return g;
+    }
+    function weaponFor(o) {
+      var w = new T.Group();
+      if (o.weapon === 'staff') { add(w, CYL, '#6b4a2b', .5, 34, .5, 0, 5, 0); add(w, SPH, o.a, 2.4, 2.4, 2.4, 0, 22.5, 0, o.a); }
+      else { add(w, BOX, '#6b4a2b', 1, 3.6, 1, 0, 0, 0); add(w, BOX, '#8a8f99', 5, .9, 1.6, 0, 2, 0); add(w, BOX, '#e8eef5', 1.2, 17, 2.6, 0, 11, 0, '#222a33'); }
+      return w;
+    }
+    function buildReal(u) {
+      var hv = (HEROES[u.key] || {}).v || {}, T0 = TEAMC[u.team], sk = u.skn ? A.SKINS[u.skn - 1] : null, b = (sk && sk.b) || hv.b || T0.m, a = (sk && sk.a) || hv.a || T0.d;
+      var g = new T.Group(), ring = shadowRing(g, 17, T0.l), root = window.SkeletonUtils.clone(REAL.scene); root.scale.setScalar(34); g.add(root);
+      root.traverse(function (m) {
+        if (!m.isMesh) return; m.material = m.material.clone(); m.frustumCulled = false;
+        if (/visor/i.test(m.name) || /visor/i.test(m.material.name)) { m.material.color.set('#101820'); m.material.emissive = new T.Color(a); m.material.emissiveIntensity = .9; }
+        else {
+          m.material.color.set(b).lerp(new T.Color('#ffffff'), .25); m.material.metalness = .2; m.material.roughness = .5;
+          m.material.onBeforeCompile = function (sh) { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\n vec4 sdc = texture2D( map, UVV ); float lt = dot( sdc.rgb, vec3( .299, .587, .114 ) ); diffuseColor.rgb *= ( lt * 3.3 + .15 );\n#endif'.replace('UVV', UVNAME)); };
+        }
+      });
+      var mx = new T.AnimationMixer(root), cl = function (n) { return T.AnimationClip.findByName(REAL.animations, n); }, idle = mx.clipAction(cl('Idle')), run = mx.clipAction(cl('Run'));
+      idle.play(); run.play(); idle.setEffectiveWeight(1); run.setEffectiveWeight(0);
+      var head = bone(root, 'Head'), hand = bone(root, 'RightHand'), spine = bone(root, 'Spine2'), arm = bone(root, 'RightArm');
+      var hatG = hatFor({ hat: hv.hat, a: a }), cape = null, wp = weaponFor({ weapon: (hv.hat === 'wiz' || u.rng > 120) ? 'staff' : 'sword', a: a });
+      var hh = new T.Group(); hh.add(hatG); hatG.position.set(0, 3.6, .4); g.add(hh);
+      var wh = new T.Group(); wh.add(wp); g.add(wh); var staff = (hv.hat === 'wiz' || u.rng > 120); if (!staff) wp.rotation.x = WROT;
+      var ch = null;
+      return { g: g, root: root, mx: mx, idle: idle, run: run, w: 0, head: head, hand: hand, spine: spine, arm: arm, hh: hh, wh: wh, wp: wp, staff: staff, ch: ch, cape: cape, ring: ring, sc: 1, kind: "real", top: 76, body: root };
+    }
+    var WROT = Math.PI / 2;
+    function follow(g, obj, bn, upright) {
+      if (!bn || !obj) return; bn.getWorldPosition(tv); g.worldToLocal(tv); obj.position.copy(tv); if (upright) { obj.quaternion.identity(); return; }
+      bn.getWorldQuaternion(tq); g.getWorldQuaternion(tq2).invert(); obj.quaternion.copy(tq2.multiply(tq));
+    }
     function buildHero(u) {
+      if (REAL && window.SkeletonUtils) { try { return buildReal(u); } catch (e) { REAL = null; } }
       var hv = (HEROES[u.key] || {}).v || {}, T0 = TEAMC[u.team], sk = u.skn ? A.SKINS[u.skn - 1] : null;
       return human({ team: u.team, b: (sk && sk.b) || hv.b || T0.m, a: (sk && sk.a) || hv.a || T0.d, sk: hv.sk || '#f2c8a2', hair: hv.hair, hat: hv.hat, cape: hv.cape, W: hv.w || 1, ring: T0.l, weapon: (hv.hat === 'wiz' || u.rng > 120) ? 'staff' : 'sword', scale: 1.3, top: hv.hat === 'wiz' ? 80 : 70 });
     }
@@ -118,18 +166,24 @@
     }
 
     /* ---------- синхронизация сцены ---------- */
-    var rigs = new Map(), fid = 0, fx = null, fz = 0, tmp = new T.Vector3();
+    var DT = 1 / 60, lastT = performance.now(), rigs = new Map(), fid = 0, fx = null, fz = 0, tmp = new T.Vector3();
     function upd(r, u, G) {
       var sx = WH - u.y, sz = u.x, g = r.g, dx = r.px === undefined ? 0 : sx - r.px, dz = r.pz === undefined ? 0 : sz - r.pz, mv = Math.abs(dx) + Math.abs(dz) > .05;
       r.px = sx; r.pz = sz; g.position.set(sx, 0, sz);
       if (r.yaw === undefined) { var ex = u.team === 0 ? 1 : -1; r.yaw = Math.atan2(ex, ex); }
       if (!mv && u.a_t && u.atkt > 0) { dx = u.a_t.sx - sx; dz = u.a_t.sz - sz; mv = false; var t2 = Math.atan2(dx, dz), d2 = t2 - r.yaw; while (d2 > Math.PI) d2 -= 2 * Math.PI; while (d2 < -Math.PI) d2 += 2 * Math.PI; r.yaw += d2 * .5; }
       if (mv) { var ty = Math.atan2(dx, dz), df = ty - r.yaw; while (df > Math.PI) df -= 2 * Math.PI; while (df < -Math.PI) df += 2 * Math.PI; r.yaw += df * .35; }
-      if (r.kind === 'human' || r.kind === 'blob') g.rotation.y = r.yaw;
+      if (r.kind === 'human' || r.kind === 'blob' || r.kind === 'real') g.rotation.y = r.yaw;
       r.ph = (r.ph || 0) + (mv ? .3 : .05); var ph = r.ph, at = u.atkt || 0; if (u.atkt > 0) u.atkt--;
       if (r.kind === 'human') {
         var sw = mv ? Math.sin(ph) : 0; r.legL.rotation.x = sw * .75; r.legR.rotation.x = -sw * .75; r.body.position.y = mv ? Math.abs(Math.sin(ph)) * 1.6 : Math.sin(ph * .4) * .5;
         r.armL.rotation.x = sw * .6; r.armR.rotation.x = at > 0 ? -Math.sin((1 - at / 10) * Math.PI) * 2.2 : -sw * .6;
+      } else if (r.kind === 'real') {
+        r.w += ((mv ? 1 : 0) - r.w) * .18; r.idle.setEffectiveWeight(1 - r.w); r.run.setEffectiveWeight(r.w); r.run.timeScale = 1.15; r.mx.update(DT);
+        var pa = at > 0 ? Math.sin((1 - at / 10) * Math.PI) : 0; r.root.position.z = pa * 4;
+        if (r.arm && pa > 0) { r.arm.quaternion.multiply(tq.setFromAxisAngle(AX, -pa * 1.9)); }
+        r.g.updateMatrixWorld(true);
+        follow(r.g, r.hh, r.head); follow(r.g, r.wh, r.hand, r.staff); if (r.ch) { follow(r.g, r.ch, r.spine); r.cape.rotation.x = mv ? .35 + Math.sin(ph * .8) * .12 : .06; }
       } else if (r.kind === 'blob') {
         r.body.position.y = mv ? Math.abs(Math.sin(ph)) * 2.5 : Math.sin(ph * .5) * .8; r.body.scale.set(1, at > 0 ? 1 - Math.sin((1 - at / 10) * Math.PI) * .18 : 1, 1);
       } else if (r.kind === 'tower') {
@@ -145,17 +199,18 @@
       var px = WH - P.y, pz = P.x; if (fx === null || Math.hypot(px - fx, pz - fz) > 260) { fx = px; fz = pz; } else { fx += (px - fx) * .2; fz += (pz - fz) * .2; }
       var D = (VH / ZOOM) * .78 / (2 * TAN), th = 56 * Math.PI / 180;
       camera.position.set(fx, D * Math.sin(th), fz + D * Math.cos(th) + 18); camera.lookAt(fx, 0, fz + 6); camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
-      fid++;
+      fid++; var nt = performance.now(); DT = Math.min(.05, Math.max(.001, (nt - lastT) / 1000)); lastT = nt;
       G.u.forEach(function (u) {
         if (u.dead || u.gone || (u.hid && u.team !== P.team)) return;
-        var r = rigs.get(u); if (!r) { r = build(u); rigs.set(u, r); scene.add(r.g); }
+        var r = rigs.get(u); if (r && u.k === 'h' && r.kind === 'human' && REAL && window.SkeletonUtils) { scene.remove(r.g); rigs.delete(u); r = null; }
+        if (!r) { r = build(u); rigs.set(u, r); scene.add(r.g); }
         if (r.dying !== undefined) { r.dying = undefined; r.g.rotation.x = 0; }
         if (u.atkt > 0 && u.k !== 'n') { var bd = 1e9; u.a_t = null; G.u.forEach(function (e) { if (e.team === u.team || e.dead || e.gone) return; var q = (e.x - u.x) * (e.x - u.x) + (e.y - u.y) * (e.y - u.y); if (q < bd) { bd = q; u.a_t = { sx: WH - e.y, sz: e.x }; } }); }
         r.f = fid; upd(r, u, G);
       });
       rigs.forEach(function (r, u) {
         if (r.f === fid) return;
-        if ((r.kind === 'human' || r.kind === 'blob') && (r.dying === undefined || r.dying > 0)) { r.dying = r.dying === undefined ? 16 : r.dying - 1; var q = r.dying / 16; r.g.scale.setScalar(r.sc * (.25 + .75 * q)); r.g.rotation.x = (1 - q) * -1.3; r.g.position.y = -(1 - q) * 6; return; }
+        if ((r.kind === 'human' || r.kind === 'blob' || r.kind === 'real') && (r.dying === undefined || r.dying > 0)) { r.dying = r.dying === undefined ? 16 : r.dying - 1; var q = r.dying / 16; r.g.scale.setScalar(r.sc * (.25 + .75 * q)); r.g.rotation.x = (1 - q) * -1.3; r.g.position.y = -(1 - q) * 6; return; }
         scene.remove(r.g); rigs.delete(u);
       });
       renderer.render(scene, camera);
